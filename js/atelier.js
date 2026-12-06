@@ -477,9 +477,11 @@ function render(dt) {
       const r = need ? prod / need : 1;
       el.querySelector('i').style.width = Math.min(100, r * 100) + '%';
       el.classList.toggle('low', !!need && r < 0.9); el.classList.toggle('over', r > 1.3);
-      const txt = prod || need ? `${f1(prod)}/${f1(need)}` : '–';
+      const NM = { bois: 'Bois', laine: 'Laine', minerai: 'Minerai', tissu: 'Tissu', pieces: 'Pièces', ruban: 'Rubans' };
+      const state = !need ? 'pas utilisé' : r < 0.9 ? `manque ${Math.round((1 - r) * 100)} %` : r > 1.3 ? 'en trop' : 'suffit ✓';
+      const txt = prod || need ? `<b>${NM[g]}</b><small>${state}</small>` : '';
       el.title = `${GE[g]} : ${f1(prod)}/s produits, ${f1(need)}/s demandés par ${users.map((t) => T[t].e).join(' ') || 'personne'}`;
-      const pt = el.querySelector('.pt'); if (pt.textContent !== txt) pt.textContent = txt;
+      const pt = el.querySelector('.pt'); if (pt.dataset.h !== txt) { pt.dataset.h = txt; pt.innerHTML = txt; }
       if (need && r < 0.9 && (!worst || r < worst.r)) worst = { g, r, el };
     });
     document.querySelectorAll('[data-pool]').forEach((el) => el.classList.toggle('worst', !!worst && worst.el === el));
