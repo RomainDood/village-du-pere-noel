@@ -140,7 +140,8 @@ function onEnd(res) {
     ['🔥', fmt(res.peak), '⭐/s au max'],
     ['🏭', res.buildings, 'bâtiments'],
     ['⬆', res.ups, 'améliorations'],
-  ].map(([e, v, l]) => `<div class="st"><span>${e}</span><b>${v}</b><small>${l}</small></div>`).join('');
+  ].map(([e, v, l]) => `<div class="st"><span>${e}</span><b>${v}</b><small>${l}</small></div>`).join('')
+    + (res.syn && res.syn.length ? `<div class="st syn"><span>✨</span><b>${res.syn.join(' · ')}</b><small>synergies</small></div>` : '');
 
   $('endTotal').textContent = '+' + total;
   $('endRows').innerHTML = rows.filter((r) => r[1] > 0).map((r) => `<div class="cr"><span>${r[0]}</span><b>+${r[1]}</b></div>`).join('');

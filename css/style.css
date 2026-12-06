@@ -146,3 +146,7 @@ h2 { margin: 8px 14px 6px; font-size: 15px; }
 @keyframes patchGlow { to { filter: brightness(1.35) drop-shadow(0 0 6px #fff8e7); } }
 #sv { overflow: visible; }
 #toast { top: calc(env(safe-area-inset-top) + 104px) !important; }
+
+#info .tal { margin-top: 6px; padding: 6px 8px; border: 1.5px dashed #c9a46a; border-radius: 10px; background: #fff7e0; font-size: 12.5px; line-height: 1.45; }
+#endStats .st.syn { grid-column: 1 / -1; }
+#endStats .st.syn b { font-size: 14px; }

@@ -65,3 +65,25 @@ export const CHALLENGES = [
   { id: 'score5k', e: '⭐', n: 'Atteindre 5 000 ⭐', r: 15, ok: (res) => res.score >= 5000, prog: (res) => [res.score, 5000] },
   { id: 'combo', e: '🔗', n: 'Jouer avec un combo', r: 10, ok: (res) => COMBOS.some((c) => c.i.every((x) => res.bonuses.includes(x))), hint: 'Associe 2 bonus compatibles avant la partie' },
 ];
+
+// Talents des ateliers : chaque atelier de jouets donne aussi un bonus, qui grandit avec ses niveaux cumulés
+// (rendements décroissants : monter un seul atelier finit par rapporter peu).
+// k : santa (vitesse du 🎅), src (ressources), trans (lutins), val (valeur des cadeaux), toy (🪀 et 🧸), ch (Chantier), cost (améliorations)
+export const TALENTS = {
+  woodtoy: { e: '🦌', n: 'Élan', d: '🎅 plus rapide', k: 'santa', per: 0.12 },
+  plush: { e: '🌿', n: 'Câlin', d: 'ressources plus rapides', k: 'src', per: 0.15 },
+  train: { e: '🥾', n: 'Rails', d: 'lutins plus rapides', k: 'trans', per: 0.2 },
+  robot: { e: '✨', n: 'Engrenage', d: 'cadeaux plus précieux', k: 'val', per: 0.1 },
+};
+// Synergies : deux ateliers montés ensemble. Force = (plus petit des deux niveaux cumulés) − 1,
+// donc il faut les faire évoluer en parallèle. Les noms restent cachés tant qu'on ne les a pas découvertes.
+export const SYNERGIES = [
+  { id: 'coffre', a: 'woodtoy', b: 'plush', n: 'Coffre à jouets', d: '🪀 et 🧸 fabriquent plus vite', k: 'toy', per: 0.3 },
+  { id: 'ptrain', a: 'woodtoy', b: 'train', n: 'Petit train en bois', d: '🎅 plus rapide', k: 'santa', per: 0.2 },
+  { id: 'wagon', a: 'plush', b: 'train', n: 'Wagon-lit', d: '🔨 Chantier plus rapide', k: 'ch', per: 0.35 },
+  { id: 'pantin', a: 'woodtoy', b: 'robot', n: 'Pantin mécanique', d: 'améliorations moins chères', k: 'cost', per: -0.1 },
+  { id: 'calin', a: 'plush', b: 'robot', n: 'Robot câlin', d: 'ressources plus rapides', k: 'src', per: 0.25 },
+  { id: 'vapeur', a: 'train', b: 'robot', n: 'Usine à vapeur', d: 'cadeaux plus précieux', k: 'val', per: 0.2 },
+];
+// Combinaison secrète : les 4 ateliers au moins au niveau 2.
+export const SECRET = { id: 'defile', n: 'Grand défilé de Noël', d: '🎅, ressources et cadeaux +25 %', need: 2 };

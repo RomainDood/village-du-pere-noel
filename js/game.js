@@ -1,5 +1,5 @@
 // Une partie : carte du jour, simulation (production, lutins, tournée du Père Noël, goulots) et rendu SVG.
-import { GOODS as G, TYPES as T, TIERS, BONUSES } from './data.js';
+import { GOODS as G, TYPES as T, TIERS, BONUSES, TALENTS, SYNERGIES, SECRET } from './data.js';
 import { MAP, TERRAINS, makeMap, todaySeed } from './map.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -77,10 +77,43 @@ const CAP = () => 3 * S.fx.batch;
 const GCAP = () => 6 * S.fx.batch;
 const live = () => S.nodes.filter((n) => !n.inTray);
 const lvlSpd = (n) => 1 + 0.6 * (n.lvl - 1);
-const cost = (n) => Math.round(n.T.cost * Math.pow(2, n.lvl - 1) * S.fx.costMul);
+// ---------- talents et synergies des ateliers
+const GIFTS = ['woodtoy', 'plush', 'train', 'robot'];
+const SYN_KEY = 'village-pere-noel/syn/v1';
+const known = () => { try { return JSON.parse(localStorage.getItem(SYN_KEY)) || []; } catch (e) { return []; } };
+const step = (L) => (L <= 0 ? 0 : (1 - Math.pow(0.72, L)) / 0.28); // 1 · 1,72 · 2,24 · 2,61 · 2,88 …
+const talLvl = (t, bump) => S.nodes.reduce((s, n) => s + (n.t === t && !n.inTray ? n.lvl + (n === bump ? 1 : 0) : 0), 0);
+function calcTal(bump) {
+  const add = {}, L = {};
+  for (const t of GIFTS) L[t] = talLvl(t, bump);
+  const tal = {}, syn = {};
+  for (const t of GIFTS) { if (!L[t]) continue; const v = TALENTS[t].per * step(L[t]); tal[t] = v; add[TALENTS[t].k] = (add[TALENTS[t].k] || 0) + v; }
+  for (const c of SYNERGIES) { const m = Math.max(0, Math.min(L[c.a], L[c.b]) - 1); syn[c.id] = m; if (m) add[c.k] = (add[c.k] || 0) + c.per * m; }
+  const secret = GIFTS.every((t) => L[t] >= SECRET.need);
+  const mul = {};
+  for (const k of ['santa', 'src', 'trans', 'val', 'toy', 'ch']) mul[k] = (1 + (add[k] || 0)) * (secret && ['santa', 'src', 'val'].includes(k) ? 1.25 : 1);
+  mul.cost = Math.max(0.4, 1 + (add.cost || 0));
+  return { L, tal, syn, secret, mul };
+}
+const TM = (k) => (S.tal ? S.tal.mul[k] : 1);
+function refreshTal() {
+  S.tal = calcTal();
+  const found = [];
+  for (const c of SYNERGIES) if (S.tal.syn[c.id] && !S.syn.has(c.id)) { S.syn.add(c.id); found.push(c); }
+  if (S.tal.secret && !S.syn.has(SECRET.id)) { S.syn.add(SECRET.id); found.push(SECRET); }
+  if (found.length) {
+    const k = known(), fresh = found.filter((c) => !k.includes(c.id));
+    try { localStorage.setItem(SYN_KEY, JSON.stringify([...new Set([...k, ...found.map((c) => c.id)])])); } catch (e) { /* rien */ }
+    const c = found[found.length - 1];
+    toast(`${fresh.length ? '✨ Synergie découverte' : '✨ Synergie'} : ${c.n} — ${c.d} !`);
+    S.synFlash = { id: c.id, t0: S.gt };
+  }
+}
+const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
+const cost = (n) => Math.round(n.T.cost * Math.pow(2, n.lvl - 1) * S.fx.costMul * TM('cost'));
 const canUp = (n) => !n.inTray && n.T.cost && n.lvl < S.fx.maxL && S.wallet >= cost(n);
-const santaSpeed = () => SANTA_SPEED * S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer;
-const santaCost = () => Math.round(50 * Math.pow(1.9, S.santaLvl - 1) * S.fx.costMul);
+const santaSpeed = () => SANTA_SPEED * S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer * TM('santa');
+const santaCost = () => Math.round(50 * Math.pow(1.9, S.santaLvl - 1) * S.fx.costMul * TM('cost'));
 const lapTime = () => S.map.routeLen / santaSpeed();
 function stopNear(p, self) {
   let b = null, bd = STOP_SNAP;
@@ -92,7 +125,7 @@ const freeStops = () => S.stops.filter((s) => !s.occ).length - S.nodes.filter((n
 function giftVal(n) {
   let v = n.T.val || 0;
   if (S.fx.gold) { if (n.t === 'woodtoy') v = 5; else if (v >= 40) v *= 1.5; }
-  return v;
+  return v * TM('val');
 }
 // Effets de voisinage (positions passées en paramètre pour l'aperçu)
 function neighbourhood(n, L, pos) {
@@ -106,11 +139,13 @@ function neighbourhood(n, L, pos) {
 }
 function prodMult(n, L, pos) {
   let m = S.fx.cad * lvlSpd(n) * neighbourhood(n, L, pos || new Map()).m;
+  if (n.T.kind === 'src') m *= TM('src');
+  if (n.t === 'woodtoy' || n.t === 'plush') m *= TM('toy');
   if (S.gt < S.hoUntil) m *= 2;
   return m;
 }
 function tripDur(a, b) {
-  let d = dist(a, b) / (TIERS[S.tier].sp * S.fx.spd);
+  let d = dist(a, b) / (TIERS[S.tier].sp * S.fx.spd * TM('trans'));
   if (S.fx.garden && dist(a, b) > 120) d /= 0.8;
   if (S.map.crossesRiver(a, b)) d *= RIVER_MUL;
   return Math.max(0.12, d);
@@ -271,7 +306,12 @@ function tryUp(n) {
   if (!n.T.cost) return;
   if (n.lvl >= S.fx.maxL) { pop(n, 'niveau max', '#ffd54f'); return; }
   const c = cost(n);
-  if (S.wallet >= c) { S.wallet -= c; n.lvl++; S.ups++; pop(n, 'Niv. ' + n.lvl + ' ⬆', '#a5d6a7'); }
+  if (S.wallet >= c) {
+    S.wallet -= c; n.lvl++; S.ups++;
+    const tl = TALENTS[n.t];
+    pop(n, 'Niv. ' + n.lvl + ' ⬆' + (tl ? `  ${tl.e} ${pct(calcTal().tal[n.t])}` : ''), '#a5d6a7');
+    refreshTal();
+  }
   else pop(n, 'il manque ' + fmt(c - S.wallet) + ' 🎁', '#ffcdd2');
 }
 function upSanta() {
@@ -332,8 +372,20 @@ function renderInfo() {
     const e = Math.round(n.wk * 100), col = e > 75 ? '#43a047' : e > 40 ? '#fb8c00' : '#e53935', d = diag(n, L);
     const chain = d.path.length > 1 ? d.path.map((p) => p.T.e).join(' ← ') : '';
     const extra = n.why.includes('tree') ? ' 🎄 +30 %' : '';
+    let talH = '';
+    const tl = TALENTS[n.t];
+    if (tl) {
+      const now = S.tal.tal[n.t] || 0, nxt = n.lvl < S.fx.maxL ? calcTal(n).tal[n.t] : null, k = known();
+      talH = `<div class="tal">${tl.e} <b>${tl.n}</b> : ${tl.d} <b>${pct(now)}</b>${nxt != null ? ` <small>(niv. suivant ${pct(nxt)})</small>` : ''}`;
+      for (const c of SYNERGIES.filter((c) => c.a === n.t || c.b === n.t)) {
+        const o = c.a === n.t ? c.b : c.a, m = S.tal.syn[c.id];
+        const nm = m || k.includes(c.id) ? c.n : '???';
+        talH += `<br>${T[n.t].e}+${T[o].e} ${m ? `<b>${nm}</b> : ${c.d} ${pct(c.per * m)}` : `<span style="opacity:.75">${nm} — ${S.tal.L[o] ? `monte ${T[n.t].e} et ${T[o].e} au niv. 2` : `il faut un atelier ${T[o].e}`}</span>`}`;
+      }
+      talH += '</div>';
+    }
     h = `<div class="h"><span>${n.T.e} ${n.T.nm} · Niv.${n.lvl}</span><span style="color:${col}">${e} %</span></div><div class="bar"><i style="width:${e}%;background:${col}"></i></div>
-Produit <b>${f1(n.wk * n.maxRate)}/s</b> sur <b>${f1(n.maxRate)}/s</b> max.${extra}${d.root ? `<div class="chain">${chain ? chain + '<br>' : ''}${d.why}</div><div class="fix">👉 ${d.fix}</div>` : `<div style="margin-top:4px;font-weight:700">${d.why}</div>`}`;
+Produit <b>${f1(n.wk * n.maxRate)}/s</b> sur <b>${f1(n.maxRate)}/s</b> max.${extra}${talH}${d.root ? `<div class="chain">${chain ? chain + '<br>' : ''}${d.why}</div><div class="fix">👉 ${d.fix}</div>` : `<div style="margin-top:4px;font-weight:700">${d.why}</div>`}`;
     S.hl = { set: new Set(d.path.length > 1 || d.root ? d.path : []), root: d.root };
   }
   I.innerHTML = h; I.style.display = 'block';
@@ -401,6 +453,7 @@ function produce(n, q) {
   if (extra && isGift(n)) n.dbl += 2;
 }
 function sim(dt) {
+  refreshTal();
   const L = live(), tr = TIERS[S.tier], B = S.fx.batch, cap = CAP(), gcap = GCAP();
   for (const n of L) {
     const T0 = n.T;
@@ -475,7 +528,7 @@ function sim(dt) {
       w.stock -= q; w.dbl -= dbl;
       const v = (giftVal(w) * q + (S.fx.rainbow ? giftVal(w) * dbl * 2 : 0)) * mul;
       S.score += v; S.wallet += v; S.hist.push([S.gt, v]);
-      S.delivered.add(w.t); S.gifts += q; S.chProg += q * S.fx.chMul;
+      S.delivered.add(w.t); S.gifts += q; S.chProg += q * S.fx.chMul * TM('ch');
       S.items.push({ g: 'cadeau', a: { x: w.x, y: w.y }, b: sa, t: 0, dur: 0.35, q, fly: 1 });
       S.pops.push({ x: w.x, y: w.y - 30, txt: '+' + fmt(v) + (mul > 1 ? ' 💝×2' : ''), t0: S.gt, col: mul > 1 ? '#ff8fb1' : dbl && S.fx.rainbow ? '#f48fb1' : '#ffe082' });
       sa.bump = S.gt;
@@ -549,6 +602,30 @@ function drawMap() {
 }
 const ln = (a, b, c, w, da, op) => `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${c}" stroke-width="${w}" ${da ? `stroke-dasharray="${da}"` : ''} stroke-opacity="${op}" stroke-linecap="round"/>`;
 const goodIcon = (g, x, y, s) => (ASSETS ? `<image href="${gImg(g)}" x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}"/>` : `<circle cx="${x}" cy="${y}" r="${s / 2}" fill="#000a"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${s * 0.62}">${G[g].e}</text>`);
+// bandeau des talents (ligne 1) et des synergies possibles (ligne 2), en haut de la carte
+function chip(x, y, txt, bg, fg, op, glow) {
+  const w = txt.length * 5.2 + 14;
+  return [w, `<g transform="translate(${x} ${y})" opacity="${op}"><rect x="0" y="-9" width="${w}" height="18" rx="9" fill="${bg}" stroke="${glow ? '#fff' : '#fff8e766'}" stroke-width="${glow ? 2 : 1}" stroke-dasharray="3 2"/><text x="${w / 2}" text-anchor="middle" dominant-baseline="central" font-size="9" font-weight="800" fill="${fg}">${txt}</text></g>`];
+}
+function talStrip() {
+  const t = S.tal; if (!t) return '';
+  const k = known(), row1 = [], row2 = [];
+  for (const g of GIFTS) if (t.L[g]) row1.push([`${T[g].e}${t.L[g]} ${TALENTS[g].e} ${pct(t.tal[g])}`, '#2a1c14cc', '#ffe9b0', 1, false]);
+  for (const c of SYNERGIES) {
+    if (!t.L[c.a] || !t.L[c.b]) continue;
+    const m = t.syn[c.id], fl = S.synFlash && S.synFlash.id === c.id && S.gt - S.synFlash.t0 < 3;
+    if (m) row2.push([`${T[c.a].e}${T[c.b].e} ${c.n} ${pct(c.per * m)}`, '#e4b85e', '#4a2c12', 1, fl]);
+    else row2.push([`${T[c.a].e}${T[c.b].e} ${k.includes(c.id) ? c.n : '???'} → niv.2 chacun`, '#2a1c14aa', '#fff8e7', 0.8, false]);
+  }
+  if (t.secret) row2.push([`🎉 ${SECRET.n}`, '#c62828', '#fff', 1, S.synFlash && S.synFlash.id === SECRET.id]);
+  let h = '';
+  for (const [row, y] of [[row1, 13], [row2, 34]]) {
+    const parts = row.map((r) => chip(0, 0, ...r)), tw = parts.reduce((s, p) => s + p[0] + 4, -4);
+    let x = Math.max(4, 150 - tw / 2);
+    for (const r of row) { const [w, g] = chip(x, y, ...r); h += g; x += w + 4; }
+  }
+  return h;
+}
 function render() {
   const L = live(), focus = S.drag && S.moved ? S.drag : null, hl = S.hl;
   const byId = {}; L.forEach((n) => { byId[n.id] = n; });
@@ -598,6 +675,7 @@ function render() {
   h = '';
   S.pops = S.pops.filter((p) => S.gt - p.t0 < (p.big ? 1.8 : 1.2));
   for (const p of S.pops) { const a = (S.gt - p.t0) / (p.big ? 1.8 : 1.2); h += `<text x="${p.x}" y="${p.y - a * 26}" text-anchor="middle" font-size="${p.big ? 12 : 13}" font-weight="900" fill="${p.col}" stroke="#3e2723" stroke-width="2.4" paint-order="stroke" opacity="${1 - a}">${p.txt}</text>`; }
+  h += talStrip();
   // maisons : souhait (×2) et, pendant qu'on tient un atelier, ce qu'il rapporterait dans chaque maison
   const dragGift = focus && isGift(focus) ? focus : null;
   if (dragGift && !S.stopPrev) {
@@ -728,7 +806,7 @@ function finish(aborted) {
   cancelAnimationFrame(S.raf);
   const res = {
     score: Math.floor(S.score), delivered: [...S.delivered], bonuses: S.bon, aborted,
-    gifts: S.gifts, peak: S.peak, ups: S.ups,
+    gifts: S.gifts, peak: S.peak, ups: S.ups, syn: [...S.syn].map((id) => (SYNERGIES.find((c) => c.id === id) || SECRET).n),
     buildings: S.nodes.filter((n) => !n.inTray && !isDeco(n)).length,
   };
   const cb = S.onEnd;
@@ -750,7 +828,7 @@ export async function startRun(bonusIds, onEnd) {
     tier: fx.startTier, drag: null, moved: false, downP: null, tap: null, timeScale: 1, picking: false,
     hl: null, infoN: null, infoUntil: 0, infoTick: 0, fx, bon: bonusIds, hoCnt: 0, hoUntil: -1,
     upHint: 0, glHint: 0, santaHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, raf: 0,
-    santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0, stops: map.stops.map((st) => ({ ...st, occ: null })), stopPrev: null,
+    santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0, tal: null, syn: new Set(), synFlash: null, talSig: '', stops: map.stops.map((st) => ({ ...st, occ: null })), stopPrev: null,
   };
   if (!bound) { bindInput(); bound = true; }
   drawMap();
@@ -774,6 +852,7 @@ export async function startRun(bonusIds, onEnd) {
     putOn('plush', sp);
   }
   if (fx.tree) add('tree', 150, 228);
+  refreshTal();
   S.santas.push({ s: S.stops[0].s - 40, who: 'santa', face: 1 });
   $('actBon').innerHTML = bonusIds.map((id) => { const b = BONUSES.find((x) => x.id === id); return `<span title="${b.n}">${b.e}</span>`; }).join('');
   $('info').style.display = 'none'; $('pick').style.display = 'none';
