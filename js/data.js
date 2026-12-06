@@ -63,7 +63,7 @@ export const COMBOS = [
 ];
 
 export const CHALLENGES = [
-  { id: 'robot', n: 'Livrer un 🤖', r: 15, ok: (res) => res.delivered.includes('robot') },
-  { id: 'score5k', n: 'Atteindre 5 000 ⭐', r: 15, ok: (res) => res.score >= 5000 },
-  { id: 'combo', n: 'Jouer avec un combo 🔗', r: 10, ok: (res) => COMBOS.some((c) => c.i.every((x) => res.bonuses.includes(x))) },
+  { id: 'robot', e: '🤖', n: 'Livrer un robot', r: 15, ok: (res) => res.delivered.includes('robot'), hint: 'Prends l’Atelier Robots au 🔨 Chantier' },
+  { id: 'score5k', e: '⭐', n: 'Atteindre 5 000 ⭐', r: 15, ok: (res) => res.score >= 5000, prog: (res) => [res.score, 5000] },
+  { id: 'combo', e: '🔗', n: 'Jouer avec un combo', r: 10, ok: (res) => COMBOS.some((c) => c.i.every((x) => res.bonuses.includes(x))), hint: 'Associe 2 bonus compatibles avant la partie' },
 ];

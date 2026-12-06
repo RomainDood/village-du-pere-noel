@@ -146,7 +146,7 @@ function tryUp(n) {
   if (!n.T.cost) return;
   if (n.lvl >= S.fx.maxL) { pop(n, 'niveau max', '#ffd54f'); return; }
   const c = cost(n);
-  if (S.wallet >= c) { S.wallet -= c; n.lvl++; pop(n, 'Niv. ' + n.lvl + ' ⬆', '#69f0ae'); }
+  if (S.wallet >= c) { S.wallet -= c; n.lvl++; S.ups++; pop(n, 'Niv. ' + n.lvl + ' ⬆', '#69f0ae'); }
   else pop(n, 'il manque ' + fmt(c - S.wallet) + ' 🎁', '#ef9a9a');
 }
 function toast(m) {
@@ -323,7 +323,7 @@ function sim(dt) {
     if (isSink(b)) {
       const v = it.val * it.q + (S.fx.rainbow ? it.val * it.dbl * 2 : 0);
       S.score += v; S.wallet += v; S.hist.push([S.gt, v]);
-      S.delivered.add(it.a.t);
+      S.delivered.add(it.a.t); S.gifts += it.q;
       S.chProg += it.q * S.fx.chMul;
       S.pops.push({ x: b.x + (Math.random() * 20 - 10), y: b.y - 26, txt: '+' + fmt(v), t0: S.gt, col: it.dbl && S.fx.rainbow ? '#ea80fc' : '#ffd54f' });
       if (S.fx.ho) { S.hoCnt += it.q; if (S.hoCnt >= 15) { S.hoCnt -= 15; S.hoUntil = S.gt + 3; toast('🎺 Ho ho ho ! Production ×2 pendant 3 s'); } }
@@ -435,7 +435,9 @@ function render() {
   $('trayTxt').style.display = slot || (S.drag && S.drag.inTray) ? 'none' : '';
   S.hist = S.hist.filter((x) => S.gt - x[0] < 3);
   $('score').textContent = '⭐ ' + fmt(S.score);
-  $('rate').textContent = '≈ +' + fmt(S.hist.reduce((s, x) => s + x[1], 0) / 3) + ' / s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
+  const rateNow = S.hist.reduce((s, x) => s + x[1], 0) / 3;
+  if (S.gt > 3) S.peak = Math.max(S.peak, rateNow);
+  $('rate').textContent = '≈ +' + fmt(rateNow) + ' / s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
   $('wal').textContent = '🎁 ' + fmt(S.wallet);
   const m = Math.max(0, Math.ceil(S.time));
   $('timer').textContent = '⏱ ' + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
@@ -464,7 +466,11 @@ function finish(aborted) {
   S.running = false; S.picking = false; S.drag = null;
   hideInfo(); $('pick').style.display = 'none';
   cancelAnimationFrame(S.raf);
-  const res = { score: Math.floor(S.score), delivered: [...S.delivered], bonuses: S.bon, aborted };
+  const res = {
+    score: Math.floor(S.score), delivered: [...S.delivered], bonuses: S.bon, aborted,
+    gifts: S.gifts, peak: S.peak, ups: S.ups,
+    buildings: S.nodes.filter((n) => !n.inTray && !isSink(n) && !isDeco(n)).length,
+  };
   const cb = S.onEnd;
   clearTimeout(S.toastT);
   S = null;
@@ -477,7 +483,7 @@ export function startRun(bonusIds, onEnd) {
   Z.innerHTML = Lk.innerHTML = It.innerHTML = Nd.innerHTML = Fx.innerHTML = '';
   const fx = effects(bonusIds);
   S = {
-    nodes: [], items: [], pops: [], hist: [], flow: new Map(), delivered: new Set(),
+    nodes: [], items: [], pops: [], hist: [], flow: new Map(), delivered: new Set(), gifts: 0, peak: 0, ups: 0,
     score: 0, wallet: fx.cash, time: DURATION, gt: 0, chProg: 0, chIdx: 0, pending: 0,
     tier: fx.startTier, drag: null, moved: false, downP: null, tap: null, timeScale: 1, picking: false,
     hl: null, infoN: null, infoUntil: 0, infoTick: 0, fx, bon: bonusIds, hoCnt: 0, hoUntil: -1,

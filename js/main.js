@@ -82,21 +82,79 @@ function play() {
   show('scr-game');
   startRun([...meta.picked], onEnd);
 }
+function countUp(el, to, ms) {
+  const t0 = performance.now();
+  const step = (now) => {
+    const k = Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = fmt(to * e);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function drawEndShop() {
+  const left = BONUSES.filter((b) => b.p > 0 && !meta.owned.includes(b.id)).sort((a, b) => a.p - b.p);
+  $('endCookies').textContent = '🍪 ' + meta.cookies + ' en poche';
+  if (!left.length) { $('endShopList').innerHTML = '<div class="es-empty">🎉 Tu as toute la collection !</div>'; return; }
+  const afford = left.filter((b) => b.p <= meta.cookies).slice(0, 2);
+  const show2 = afford.length ? afford : left.slice(0, 1);
+  $('endShopList').innerHTML = show2.map((b) => {
+    const ok = b.p <= meta.cookies, pct = Math.min(100, (meta.cookies / b.p) * 100);
+    return `<div class="es-it"><span class="e">${b.e}</span><div class="es-tx"><b>${b.n}</b><span class="upd">▲ ${b.up}</span>${b.dn ? `<span class="dnd">▼ ${b.dn}</span>` : ''}
+      ${ok ? '' : `<div class="es-bar"><i style="width:${pct}%"></i></div><span class="es-miss">encore ${b.p - meta.cookies} 🍪</span>`}</div>
+      ${ok ? `<button class="es-buy" data-id="${b.id}">${b.p} 🍪<br><small>Acheter</small></button>` : ''}</div>`;
+  }).join('');
+  document.querySelectorAll('.es-buy').forEach((btn) => {
+    btn.onclick = () => {
+      const b = B(btn.dataset.id);
+      if (meta.cookies < b.p || meta.owned.includes(b.id)) return;
+      meta.cookies -= b.p; meta.owned.push(b.id); save();
+      const it = btn.closest('.es-it');
+      it.classList.add('bought');
+      btn.outerHTML = '<span class="es-ok">✓ Ajouté</span>';
+      $('endCookies').textContent = '🍪 ' + meta.cookies + ' en poche';
+      setTimeout(drawEndShop, 1200);
+    };
+  });
+}
+
 function onEnd(res) {
   if (res.aborted) { drawPrep(); show('scr-prep'); return; }
-  const rows = [['Tournée terminée', 10], ['Score (1 🍪 / 200 ⭐)', Math.floor(res.score / 200)]];
-  const record = res.score > meta.best;
-  if (record) rows.push(['🆕 Record personnel !', 10]);
-  for (const c of CHALLENGES) if (c.ok(res)) rows.push(['🏅 ' + c.n, c.r]);
+  const prevBest = meta.best;
+  const record = res.score > prevBest;
+  const rows = [['🏁 Tournée terminée', 10], [`⭐ Score <small>(1 🍪 / 200 ⭐)</small>`, Math.floor(res.score / 200)]];
+  if (record) rows.push(['🏆 Nouveau record', 10]);
+  for (const c of CHALLENGES) if (c.ok(res)) rows.push([`🏅 ${c.n}`, c.r]);
   const total = rows.reduce((s, r) => s + r[1], 0);
   meta.cookies += total; meta.runs++; if (record) meta.best = res.score; save();
-  $('endScore').textContent = '⭐ ' + fmt(res.score);
-  $('endBon').textContent = 'avec ' + res.bonuses.map((x) => B(x).e).join(' ');
-  $('endRows').innerHTML = rows.map((r) => `<div class="rw"><span>${r[0]}</span><b>+${r[1]} 🍪</b></div>`).join('')
-    + `<div class="rw tot"><span>Total</span><b>+${total} 🍪</b></div>`;
-  const afford = BONUSES.filter((b) => !meta.owned.includes(b.id) && b.p > 0 && b.p <= meta.cookies);
-  $('endAfford').innerHTML = afford.length ? `🧁 Tu peux t'offrir ${afford.slice(0, 3).map((b) => `<b>${b.e} ${b.n}</b>`).join(', ')} !` : `🍪 ${meta.cookies} biscuits en poche`;
-  $('endChal').innerHTML = CHALLENGES.map((c) => `<span class="${c.ok(res) ? 'ok' : ''}">${c.ok(res) ? '✅' : '⬜'} ${c.n} (+${c.r})</span>`).join('');
+
+  countUp($('endScore'), res.score, 1200);
+  $('endBon').innerHTML = res.bonuses.map((x) => `<span title="${B(x).n}">${B(x).e}</span>`).join('');
+  $('endRecord').className = 'e-rec' + (record ? ' new' : '');
+  $('endRecord').innerHTML = record
+    ? `🏆 Nouveau record !${prevBest ? ` <small>(avant : ${fmt(prevBest)})</small>` : ''}`
+    : `Record : ⭐ ${fmt(prevBest)} <small>· il manquait ${fmt(prevBest - res.score)}</small>`;
+
+  $('endStats').innerHTML = [
+    ['🎁', fmt(res.gifts), 'cadeaux livrés'],
+    ['🔥', fmt(res.peak), '⭐/s au max'],
+    ['🏭', res.buildings, 'bâtiments'],
+    ['⬆', res.ups, 'améliorations'],
+  ].map(([e, v, l]) => `<div class="st"><span>${e}</span><b>${v}</b><small>${l}</small></div>`).join('');
+
+  $('endTotal').textContent = '+' + total;
+  $('endRows').innerHTML = rows.filter((r) => r[1] > 0).map((r) => `<div class="cr"><span>${r[0]}</span><b>+${r[1]}</b></div>`).join('');
+
+  $('endChal').innerHTML = CHALLENGES.map((c) => {
+    const ok = c.ok(res);
+    let extra = '';
+    if (!ok && c.prog) { const [cur, goal] = c.prog(res); extra = `<div class="es-bar"><i style="width:${Math.min(100, (cur / goal) * 100)}%"></i></div><small>${fmt(cur)} / ${fmt(goal)}</small>`; }
+    else if (!ok && c.hint) extra = `<small>${c.hint}</small>`;
+    return `<div class="ch ${ok ? 'ok' : ''}"><span class="ce">${ok ? '✅' : c.e}</span><div class="cx"><b>${c.n}</b>${extra}</div><span class="cr2">+${c.r} 🍪</span></div>`;
+  }).join('');
+
+  drawEndShop();
+  $('scr-end').scrollTop = 0;
   show('scr-end');
 }
 
@@ -104,7 +162,8 @@ $('play').onclick = play;
 $('toShop').onclick = openShop;
 $('backPrep').onclick = () => { drawPrep(); show('scr-prep'); };
 $('endShop').onclick = openShop;
-$('endAgain').onclick = () => { drawPrep(); show('scr-prep'); };
+$('endAgain').onclick = play;
+$('endPrep').onclick = () => { drawPrep(); show('scr-prep'); };
 $('reset').onclick = () => {
   if (!confirm('Effacer ta progression (biscuits, bonus achetés, record) ?')) return;
   localStorage.removeItem(KEY); location.reload();
