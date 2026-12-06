@@ -34,7 +34,7 @@ const clock = (t) => { const m = Math.max(0, Math.floor(t)); return Math.floor(m
 export { clock };
 const CH = [6, 18, 36, 60, 95, 140, 200, 280, 380, 500, 650, 850];
 const chT = (i) => (i < CH.length ? CH[i] : CH[CH.length - 1] + 250 * (i - CH.length + 1));
-const LAP0 = 10, MIN_LAP = 3, SANTA_MAXL = 6;
+const LAP0 = 10, MIN_LAP = 3, SANTA_MAXL = Infinity;
 const CAPS = { santa: 1.6, src: 2, trans: 2, val: 1.6, toy: 2, ch: 2 };
 const GIFTS = ['woodtoy', 'plush', 'train', 'robot'];
 const GE = { bois: '🪵', laine: '🧶', minerai: '🪨', tissu: '🧣', pieces: '⚙️', ruban: '🎀' };
@@ -59,7 +59,7 @@ function effects(b) {
   const h = (id) => b.includes(id);
   return {
     cad: h('cad') ? 1.25 : 1, proc: h('boot') ? 1.3 : 1, cash: h('cash') ? 150 : 0, hotte: h('bask') ? 3 : 0, bell: h('bell') ? 0.15 : 0,
-    santa: h('rud') ? 1.5 : 1, costMul: (h('elf') ? 0.7 : 1) * (h('sled') ? 1.3 : 1), maxL: h('archi') ? 3 : h('elf') ? 4 : 5,
+    santa: h('rud') ? 1.5 : 1, costMul: (h('elf') ? 0.7 : 1) * (h('sled') ? 1.3 : 1), maxL: Infinity, // pas de niveau max : c'est le prix (×2,8 à ×3,3 par niveau) qui freine
     startSanta: h('sled') ? 3 : 1, garden: h('garden'), lots: h('lots'), tree: h('tree'), gold: h('gold'), ho: h('ho'), rainbow: h('rainbow'), chMul: h('archi') ? 2 : 1,
   };
 }
