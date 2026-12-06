@@ -132,3 +132,17 @@ h2 { margin: 8px 14px 6px; font-size: 15px; }
 .bob { animation: bob .55s infinite alternate; } @keyframes bob { to { transform: translateY(-5px); } }
 .santa { animation: sway 1.6s ease-in-out infinite alternate; transform-origin: 50% 60%; transform-box: fill-box; } @keyframes sway { from { transform: rotate(-6deg); } to { transform: rotate(6deg); } }
 .gl { animation: gl 1s linear infinite; } @keyframes gl { to { stroke-dashoffset: -14; } }
+
+/* ---------- tournée du Père Noël, terrain */
+.santaUp { cursor: pointer; border-radius: 16px; padding: 6px 4px; background: #3e272399; border: 2px dashed #fff8e755; transition: transform .15s; }
+.santaUp:active { transform: scale(.95); }
+.santaUp .su-ic { font-size: 24px; line-height: 1; }
+.santaUp .su-cost { font-size: 10px; font-weight: 900; margin-top: 2px; opacity: .8; }
+.santaUp.can { background: #2e7d32; border-color: #fff8e7; opacity: 1; animation: suPulse 1s infinite; }
+@keyframes suPulse { 50% { box-shadow: 0 0 16px #a5d6a7; transform: scale(1.05); } }
+.side .hint { margin-top: 4px; font-size: 9px; }
+.card .cimg { width: 44px; height: 44px; flex: 0 0 auto; }
+#sv .patch.glow { animation: patchGlow 0.9s ease-in-out infinite alternate; }
+@keyframes patchGlow { to { filter: brightness(1.35) drop-shadow(0 0 6px #fff8e7); } }
+#sv { overflow: visible; }
+#toast { top: calc(env(safe-area-inset-top) + 104px) !important; }

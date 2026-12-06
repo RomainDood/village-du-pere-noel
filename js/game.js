@@ -1,21 +1,26 @@
-// Une partie : simulation (production, transport, goulots) et rendu SVG.
+// Une partie : carte du jour, simulation (production, lutins, tournée du Père Noël, goulots) et rendu SVG.
 import { GOODS as G, TYPES as T, TIERS, BONUSES } from './data.js';
+import { MAP, TERRAINS, makeMap, todaySeed } from './map.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const MINX = 28, MAXX = 272, MINY = 54, MAXY = 396, MAPH = 420, TRAYY = 446;
+const MINX = MAP.minX + 14, MAXX = MAP.maxX - 14, MINY = MAP.minY + 8, MAXY = MAP.maxY - 6, MAPH = 418, TRAYY = 446;
 // ?d=30 dans l'URL raccourcit la partie (pratique pour tester).
 const DURATION = Number(new URLSearchParams(location.search).get('d')) || 90;
-// Nombre de cadeaux livrés pour chaque palier du Chantier (espacés pour laisser le temps d'améliorer).
+// Nombre de cadeaux récoltés pour chaque palier du Chantier.
 const CH = [5, 13, 25, 40, 60, 85, 115, 150, 190, 240, 300, 370];
 const chT = (i) => (i < CH.length ? CH[i] : CH[CH.length - 1] + 80 * (i - CH.length + 1));
-const COL = { ok: '#69f0ae', starve: '#ef5350', heat: '#ff7043', jam: '#ff9800', idle: '#90a4ae', sur: '#78909c', full: '#ffd54f', gl: '#ff1744' };
-const LCOL = { full: '#ffd54f', sur: '#b0bec5', jam: '#ffb74d', gl: '#ff8a80', starve: '#ff8a80' };
+const PICK = 50; // distance à laquelle le traîneau ramasse les cadeaux d'un atelier
+const SANTA_SPEED = 62; // px/s au niveau 1
+const SANTA_MAXL = 6;
+const RIVER_MUL = 2.5; // trajet qui traverse la rivière hors d'un pont
+const COL = { ok: '#7bd389', starve: '#e85a5a', heat: '#ff8a50', jam: '#ffa726', idle: '#b0a99f', sur: '#9e9e9e', full: '#ffd54f', gl: '#ff3d57', far: '#e85a5a', wait: '#ffa726', noise: '#ff8a50' };
+const LCOL = { full: '#ffe082', sur: '#e0e0e0', jam: '#ffcc80', gl: '#ffb3b3', starve: '#ffb3b3', far: '#ffb3b3', wait: '#ffcc80', heat: '#ffccbc', noise: '#ffccbc' };
 
 const $ = (id) => document.getElementById(id);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const isSink = (n) => n.T.kind === 'sink';
 const isDeco = (n) => n.T.kind === 'deco';
-const consumes = (c, g) => (g === 'cadeau' ? isSink(c) : !!(c.T.in && c.T.in.includes(g)));
+const isGift = (n) => n.T.kind === 'gift';
+const consumes = (c, g) => !!(c.T.in && c.T.in.includes(g));
 const related = (a, b) => (a.T.out && consumes(b, a.T.out)) || (b.T.out && consumes(a, b.T.out));
 export const fmt = (v) => (v >= 1e4 ? (v / 1e3).toFixed(1).replace('.', ',') + ' k' : Math.floor(v).toLocaleString('fr-FR'));
 const f1 = (v) => v.toFixed(1).replace('.', ',');
@@ -23,17 +28,35 @@ const ema = (v, x, dt) => v + (x - v) * Math.min(1, dt * 1.2);
 function el(t, a, p) { const e = document.createElementNS(NS, t); for (const x in a) e.setAttribute(x, a[x]); if (p) p.appendChild(e); return e; }
 
 let S = null;
-let sv, Z, Lk, It, Nd, Fx;
+let sv, Bg, Z, Lk, It, Nd, Sl, Fx;
+
+// ---------- assets (boutons de couture) : chargés une fois, repli sur les emojis
+let ASSETS = false;
+const assetsReady = (async () => {
+  try {
+    const [defs, probe] = await Promise.all([fetch('assets/defs.svg'), fetch('assets/b/forest.svg', { method: 'HEAD' })]);
+    if (defs.ok) {
+      const txt = await defs.text();
+      const doc = new DOMParser().parseFromString(txt, 'image/svg+xml');
+      const src = doc.querySelector('defs');
+      const dst = document.getElementById('adefs');
+      if (src && dst) for (const c of [...src.childNodes]) dst.appendChild(document.importNode(c, true));
+    }
+    ASSETS = probe.ok;
+  } catch (e) { ASSETS = false; }
+})();
+const bImg = (t) => `assets/b/${t}.svg`;
+const gImg = (g) => `assets/g/${g}.svg`;
 
 function effects(b) {
   const has = (id) => b.includes(id);
   return {
     cad: has('cad') ? 1.25 : 1,
-    spd: (has('boot') ? 1.3 : 1) * (has('bask') ? 0.85 : 1),
+    spd: (has('boot') ? 1.3 : 1) * (has('bask') ? 0.85 : 1) * (has('rud') ? 0.9 : 1),
     carry: (has('lots') ? 3 : 1) * (has('bask') ? 2 : 1),
     batch: has('lots') ? 3 : 1,
     bell: has('bell') ? 0.15 : 0,
-    rud: has('rud'),
+    santa: has('rud') ? 1.5 : 1,
     costMul: (has('elf') ? 0.7 : 1) * (has('sled') ? 1.3 : 1),
     maxL: has('archi') ? 3 : has('elf') ? 4 : 5,
     garden: has('garden'),
@@ -49,61 +72,128 @@ function effects(b) {
 
 // ---------- règles
 const CAP = () => 3 * S.fx.batch;
+const GCAP = () => 6 * S.fx.batch;
 const live = () => S.nodes.filter((n) => !n.inTray);
 const lvlSpd = (n) => 1 + 0.6 * (n.lvl - 1);
 const cost = (n) => Math.round(n.T.cost * Math.pow(2, n.lvl - 1) * S.fx.costMul);
 const canUp = (n) => !n.inTray && n.T.cost && n.lvl < S.fx.maxL && S.wallet >= cost(n);
+const santaSpeed = () => SANTA_SPEED * S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer;
+const santaCost = () => Math.round(50 * Math.pow(1.9, S.santaLvl - 1) * S.fx.costMul);
+const lapTime = () => S.map.routeLen / santaSpeed();
 function giftVal(n) {
   let v = n.T.val || 0;
   if (S.fx.gold) { if (n.t === 'woodtoy') v = 5; else if (v >= 40) v *= 1.5; }
   return v;
 }
-function prodMult(n, L) {
-  let m = S.fx.cad * lvlSpd(n);
-  if (S.fx.garden && L.some((o) => o !== n && !isSink(o) && !isDeco(o) && dist(o, n) < 58)) m *= 1.25;
-  if (L.some((o) => isDeco(o) && dist(o, n) < 80)) m *= 1.3;
+// Effets de voisinage (positions passées en paramètre pour l'aperçu)
+function neighbourhood(n, L, pos) {
+  const P = (o) => pos.get(o) || o, me = P(n);
+  let m = 1; const why = [];
+  if (n.T.fragile && L.some((f) => f !== n && f.T.heat && dist(P(f), me) < f.T.heat)) { m *= 0.5; why.push('heat'); }
+  if (n.T.quiet && L.some((f) => f !== n && f.T.noisy && dist(P(f), me) < f.T.noisy)) { m *= 0.6; why.push('noise'); }
+  if (!isDeco(n) && L.some((o) => isDeco(o) && dist(P(o), me) < 80)) { m *= 1.3; why.push('tree'); }
+  if (S.fx.garden && !isDeco(n) && L.some((o) => o !== n && !isDeco(o) && dist(P(o), me) < 58)) { m *= 1.25; why.push('garden'); }
+  return { m, why };
+}
+function prodMult(n, L, pos) {
+  let m = S.fx.cad * lvlSpd(n) * neighbourhood(n, L, pos || new Map()).m;
   if (S.gt < S.hoUntil) m *= 2;
-  if (n.hp > 1) m /= 2;
   return m;
 }
-function tripSpeed(p, c, d) {
-  let sp = TIERS[S.tier].sp * S.fx.spd;
-  if (S.fx.rud) sp *= isSink(c) ? 2 : 0.9;
-  if (S.fx.garden && d > 120) sp *= 0.8;
-  return sp;
+function tripDur(a, b) {
+  let d = dist(a, b) / (TIERS[S.tier].sp * S.fx.spd);
+  if (S.fx.garden && dist(a, b) > 120) d /= 0.8;
+  if (S.map.crossesRiver(a, b)) d *= RIVER_MUL;
+  return Math.max(0.12, d);
+}
+// Placement autorisé ?
+function placeError(n, p) {
+  if (n.T.terrain && !S.map.patchAt(p, n.T.terrain)) return `${n.T.e} seulement sur ${TERRAINS[n.T.terrain].n === 'forêt' ? 'la' : 'le'} ${TERRAINS[n.T.terrain].n}`;
+  if (S.map.distToRiver(p) < 20) return 'pas dans la rivière 🌊';
+  return '';
+}
+
+// ---------- estimation du débit (pour l'aperçu pendant le glisser)
+function estimate(pos, without) {
+  const L = live().filter((n) => n !== without);
+  if (without && without.inTray === false) { /* rien */ }
+  if (pos.has && [...pos.keys()].some((n) => n.inTray)) for (const n of pos.keys()) if (!L.includes(n)) L.push(n);
+  const P = (o) => pos.get(o) || o;
+  const out = new Map(), recv = new Map();
+  const tr = TIERS[S.tier];
+  const maxR = (n) => (S.fx.batch / (n.T.cyc * (S.fx.batch > 1 ? 2 : 1))) * prodMult(n, L, pos);
+  for (const n of L) if (n.T.kind === 'src') out.set(n, maxR(n));
+  const ship = (kind) => {
+    for (const p of L) {
+      if (!p.T.out || p.T.out === 'cadeau' || !out.get(p)) continue;
+      const g = p.T.out, cs = L.filter((c) => c !== p && c.T.kind === kind && consumes(c, g));
+      if (!cs.length) continue;
+      const w = cs.map((c) => 1 / (dist(P(p), P(c)) + 30)), sw = w.reduce((a, b) => a + b, 0);
+      const avgDur = cs.reduce((s, c, i) => s + tripDur(P(p), P(c)) * w[i], 0) / sw;
+      const capT = (tr.c * S.fx.carry) / (2 * avgDur);
+      const sent = Math.min(out.get(p), capT);
+      cs.forEach((c, i) => { const r = recv.get(c) || {}; r[g] = (r[g] || 0) + (sent * w[i]) / sw; recv.set(c, r); });
+    }
+  };
+  const craft = (kind) => {
+    for (const n of L) {
+      if (n.T.kind !== kind) continue;
+      const r = recv.get(n) || {};
+      out.set(n, Math.min(maxR(n), ...n.T.in.map((g) => r[g] || 0)));
+    }
+  };
+  ship('proc'); craft('proc'); ship('gift'); craft('gift');
+  const pickRate = (GCAP() * S.santas.length) / lapTime();
+  let tot = 0;
+  for (const n of L) {
+    if (!isGift(n)) continue;
+    if (S.map.distToRoute(P(n)) > PICK) continue;
+    tot += Math.min(out.get(n) || 0, pickRate) * giftVal(n);
+  }
+  return tot;
 }
 
 // ---------- bâtiments
 function add(t, x, y, tray) {
   const T0 = T[t];
-  const n = { id: S.uid++, t, T: T0, x: x || 0, y: y || 0, inTray: !!tray, lvl: 1, stock: 0, dbl: 0, inv: {}, inc: {}, prog: 0, crafting: false, car: [], hp: 1, sur: 0, full: 0, jam: 0, wk: 0, st: 0, gs: 0, miss: null, maxRate: 0 };
-  if (T0.heat) n.heat = el('circle', { r: T0.heat, fill: '#ff5722', 'fill-opacity': 0.15 }, Z);
-  if (isDeco(n)) n.aura = el('circle', { r: 80, fill: '#69f0ae', 'fill-opacity': 0.07, stroke: '#69f0ae', 'stroke-opacity': 0.3, 'stroke-dasharray': '3 5' }, Z);
+  const n = { id: S.uid++, t, T: T0, x: x || 0, y: y || 0, inTray: !!tray, lvl: 1, stock: 0, dbl: 0, inv: {}, inc: {}, prog: 0, crafting: false, car: [], sur: 0, full: 0, jam: 0, wk: 0, st: 0, gs: 0, wait: 0, miss: null, maxRate: 0, why: [] };
+  if (T0.heat) n.heat = el('circle', { r: T0.heat, fill: '#ff7043', 'fill-opacity': 0.12, stroke: '#ffab91', 'stroke-width': 1.2, 'stroke-dasharray': '3 4' }, Z);
+  if (T0.noisy) n.noise = el('circle', { r: T0.noisy, fill: '#ffb74d', 'fill-opacity': 0.08, stroke: '#ffcc80', 'stroke-width': 1.2, 'stroke-dasharray': '2 5' }, Z);
+  if (isDeco(n)) n.aura = el('circle', { r: 80, fill: '#a5d6a7', 'fill-opacity': 0.1, stroke: '#c8e6c9', 'stroke-opacity': 0.7, 'stroke-dasharray': '3 5' }, Z);
   n.g = el('g', { class: 'nd' }, Nd);
-  n.halo = el('circle', { r: 24, fill: 'none', stroke: '#ffd54f', 'stroke-width': 3 }, n.g);
-  n.glr = el('circle', { r: 28, fill: '#ff174422', stroke: '#ff1744', 'stroke-width': 3, 'stroke-dasharray': '8 6', class: 'gl' }, n.g);
-  if (T0.big) el('circle', { r: 27, fill: '#c6282844', stroke: '#ff8a80', 'stroke-width': 1.5, 'stroke-dasharray': '2 3' }, n.g);
+  n.halo = el('circle', { r: 27, fill: 'none', stroke: '#ffe082', 'stroke-width': 3 }, n.g);
+  n.glr = el('circle', { r: 31, fill: '#ff3d5722', stroke: '#ff3d57', 'stroke-width': 3, 'stroke-dasharray': '8 6', class: 'gl' }, n.g);
   n.rc = el('g', {}, n.g);
-  el('rect', { x: -40, y: T0.big ? -47 : -44, width: 80, height: 13, rx: 6, fill: '#000b' }, n.rc);
-  el('text', { y: T0.big ? -37.5 : -34.5, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 700, fill: '#fff' }, n.rc).textContent = T0.r;
-  n.body = el('circle', { r: T0.big ? 23 : 20, fill: T0.big ? '#fff' : T0.col, stroke: T0.big ? '#c62828' : '#0008', 'stroke-width': T0.big ? 3 : 2 }, n.g);
-  n.ring = el('circle', { r: 23.5, fill: 'none', 'stroke-width': 3.5, transform: 'rotate(-90)', 'stroke-linecap': 'round' }, n.g);
-  n.ic = el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': T0.big ? 28 : 20, class: T0.big ? 'santa' : '' }, n.g);
-  n.ic.textContent = T0.e;
-  n.lv = el('text', { x: -22, y: -21, 'text-anchor': 'middle', 'font-size': 9, 'font-weight': 900, fill: '#ffd54f', stroke: '#000', 'stroke-width': 0.4 }, n.g);
-  if (!T0.big && !isDeco(n)) {
-    n.eb = el('rect', { x: -16, y: 27, width: 32, height: 5, rx: 2.5, fill: '#000a' }, n.g);
-    n.ef = el('rect', { x: -16, y: 27, width: 0, height: 5, rx: 2.5 }, n.g);
+  el('rect', { x: -38, y: -47, width: 76, height: 14, rx: 4, fill: '#fff8e7', stroke: '#c9b79c', 'stroke-width': 0.8 }, n.rc);
+  el('rect', { x: -35.5, y: -44.5, width: 71, height: 9, rx: 2.5, fill: 'none', stroke: '#c0392b', 'stroke-width': 0.7, 'stroke-dasharray': '2 1.6', opacity: 0.7 }, n.rc);
+  el('text', { y: -36.6, 'text-anchor': 'middle', 'font-size': 8.5, 'font-weight': 800, fill: '#5d4037' }, n.rc).textContent = T0.r;
+  n.ring = el('circle', { r: 26, fill: 'none', 'stroke-width': 3.5, transform: 'rotate(-90)', 'stroke-linecap': 'round' }, n.g);
+  if (ASSETS) {
+    n.body = el('image', { href: bImg(t), x: -24, y: -24, width: 48, height: 48, filter: 'url(#vpn-shadow)' }, n.g);
+  } else {
+    n.body = el('circle', { r: 21, fill: T0.col, stroke: '#0008', 'stroke-width': 2 }, n.g);
+    el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 20 }, n.g).textContent = T0.e;
   }
-  n.up = el('g', { transform: 'translate(27,-6)' }, n.g);
+  n.pile = el('g', {}, n.g);
+  n.lv = el('g', { transform: 'translate(-21,-20)' }, n.g);
+  el('circle', { r: 7.5, fill: '#ffd54f', stroke: '#8d6e63', 'stroke-width': 1 }, n.lv);
+  n.lvt = el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 9, 'font-weight': 900, fill: '#5d4037' }, n.lv);
+  if (!isDeco(n)) {
+    n.eb = el('rect', { x: -16, y: 28, width: 32, height: 5, rx: 2.5, fill: '#0007' }, n.g);
+    n.ef = el('rect', { x: -16, y: 28, width: 0, height: 5, rx: 2.5 }, n.g);
+  }
+  n.up = el('g', { transform: 'translate(28,-6)' }, n.g);
   const ub = el('g', { class: 'bob' }, n.up);
-  el('circle', { r: 9, fill: '#2e7d32', stroke: '#b9f6ca', 'stroke-width': 1.5 }, ub);
+  el('circle', { r: 9.5, fill: '#43a047', stroke: '#fff8e7', 'stroke-width': 1.6, 'stroke-dasharray': '2.4 1.6' }, ub);
   el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11, 'font-weight': 900, fill: '#fff' }, ub).textContent = '⬆';
-  n.upc = el('text', { y: 19, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 900, fill: '#b9f6ca', stroke: '#000', 'stroke-width': 0.3 }, n.up);
-  n.lab = el('text', { y: T0.big ? 40 : 43, 'text-anchor': 'middle', 'font-size': 10, 'font-weight': 800, fill: '#fff', stroke: '#000', 'stroke-width': 0.25 }, n.g);
+  n.upc = el('text', { y: 20, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 900, fill: '#c8e6c9', stroke: '#1b3a1b', 'stroke-width': 0.4, 'paint-order': 'stroke' }, n.up);
+  n.labg = el('g', { transform: 'translate(0,45)' }, n.g);
+  n.labr = el('rect', { x: -32, y: -7.5, width: 64, height: 15, rx: 7.5, fill: '#2a1c14cc' }, n.labg);
+  n.lab = el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 9.5, 'font-weight': 800, fill: '#fff' }, n.labg);
   n.g.addEventListener('pointerdown', (e) => {
     if (!S || !S.running) return;
     e.stopPropagation(); S.drag = n; S.moved = false; S.downP = pt(e);
+    S.dragFrom = { x: n.x, y: n.y, inTray: n.inTray };
     sv.setPointerCapture(e.pointerId); e.preventDefault();
   });
   S.nodes.push(n);
@@ -117,15 +207,15 @@ function bindInput() {
     if (!S || !S.drag) return;
     const p = pt(e);
     if (!S.moved && Math.hypot(p.x - S.downP.x, p.y - S.downP.y) < 6) return;
-    if (!S.moved) hideInfo();
+    if (!S.moved) { hideInfo(); S.base = estimate(new Map(), S.drag.inTray ? S.drag : null); }
     S.moved = true;
     const d = S.drag;
-    if (d.inTray) { d.x = Math.max(16, Math.min(284, p.x)); d.y = Math.max(20, Math.min(462, p.y)); }
-    else { d.x = Math.max(MINX, Math.min(MAXX, p.x)); d.y = Math.max(MINY, Math.min(MAXY, p.y)); }
+    // le doigt cache le bouton : on le dessine un peu au-dessus
+    d.x = Math.max(MINX, Math.min(MAXX, p.x)); d.y = Math.max(MINY - (d.inTray ? 0 : 0), Math.min(d.inTray ? 462 : MAXY, p.y - 18));
   });
   const up = () => {
     if (!S || !S.drag) return;
-    const n = S.drag; S.drag = null;
+    const n = S.drag; S.drag = null; S.preview = null;
     if (!S.moved) {
       if (n.inTray) return;
       const now = performance.now();
@@ -133,35 +223,59 @@ function bindInput() {
       else { if (S.tap) clearTimeout(S.tap.to); S.tap = { n, t: now, to: setTimeout(() => { showInfo(n); if (S) S.tap = null; }, 330) }; }
       return;
     }
-    if (n.inTray && n.y < MAPH - 12) { n.inTray = false; n.x = Math.max(MINX, Math.min(MAXX, n.x)); n.y = Math.max(MINY, Math.min(MAXY, n.y)); }
+    const onMap = n.y < MAPH - 12;
+    if (!onMap) {
+      if (!S.dragFrom.inTray) { n.x = S.dragFrom.x; n.y = S.dragFrom.y; }
+      return;
+    }
+    const err = placeError(n, n);
+    if (err) {
+      pop(n, err, '#ffcdd2');
+      if (S.dragFrom.inTray) n.inTray = true; else { n.x = S.dragFrom.x; n.y = S.dragFrom.y; }
+      return;
+    }
+    if (n.inTray) n.inTray = false;
   };
   sv.addEventListener('pointerup', up);
   sv.addEventListener('pointercancel', up);
   sv.addEventListener('pointerdown', () => hideInfo());
   $('cbtn').addEventListener('click', openPick);
+  $('santaUp').addEventListener('click', upSanta);
   $('quit').addEventListener('click', () => { if (S && S.running && confirm('Abandonner la partie ? (pas de 🍪)')) finish(true); });
 }
 
-function pop(n, txt, col) { S.pops.push({ x: n.x, y: n.y - 24, txt, t0: S.gt, col, big: 1 }); }
+function pop(n, txt, col) { S.pops.push({ x: n.x, y: n.y - 30, txt, t0: S.gt, col, big: 1 }); }
 function tryUp(n) {
   if (!n.T.cost) return;
   if (n.lvl >= S.fx.maxL) { pop(n, 'niveau max', '#ffd54f'); return; }
   const c = cost(n);
-  if (S.wallet >= c) { S.wallet -= c; n.lvl++; S.ups++; pop(n, 'Niv. ' + n.lvl + ' ⬆', '#69f0ae'); }
-  else pop(n, 'il manque ' + fmt(c - S.wallet) + ' 🎁', '#ef9a9a');
+  if (S.wallet >= c) { S.wallet -= c; n.lvl++; S.ups++; pop(n, 'Niv. ' + n.lvl + ' ⬆', '#a5d6a7'); }
+  else pop(n, 'il manque ' + fmt(c - S.wallet) + ' 🎁', '#ffcdd2');
+}
+function upSanta() {
+  if (!S || !S.running) return;
+  if (S.santaLvl >= SANTA_MAXL) { toast('🦌 Les rennes sont déjà au maximum !'); return; }
+  const c = santaCost();
+  if (S.wallet < c) { toast(`🦌 Il manque ${fmt(c - S.wallet)} 🎁 pour accélérer le traîneau`); return; }
+  S.wallet -= c; S.santaLvl++; S.ups++;
+  toast(`🦌 Rennes niv. ${S.santaLvl} : le traîneau fait le tour en ${f1(lapTime())} s`);
 }
 function toast(m) {
   const t = $('toast'); t.textContent = m; t.style.opacity = 1;
-  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 4500);
+  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 4200);
 }
 
 // ---------- diagnostic des goulots
 function upTxt(n) { return n.T.cost && n.lvl < S.fx.maxL ? `⬆ double-tape ${n.T.e} (${fmt(cost(n))} 🎁) ou ajoutes-en un` : `ajoute un autre ${n.T.e} (🔨 Chantier)`; }
 function diag(n, L, depth = 0, path = []) {
   path.push(n);
-  if (isSink(n)) return { path, root: null, why: 'reçoit les cadeaux', fix: '' };
-  if (n.hp > 1) return { path, root: n, why: `${n.T.e} est ralenti par la chaleur de la forge 🔥`, fix: `éloigne ${n.T.e} de la forge` };
-  if (n.jam > 0.5) { const c = n.T.out === 'cadeau' ? '🎅' : 'ses clients'; return { path, root: n, why: `🐢 ${n.T.e} est trop loin de ${c} : les porteurs ne suivent pas`, fix: `rapproche ${n.T.e} de ${c}, ou prends un transport plus rapide au 🔨 Chantier`, kind: 'jam' }; }
+  if (n.why.includes('heat')) return { path, root: n, why: `${n.T.e} est ralenti par la chaleur de la forge 🔥`, fix: `éloigne ${n.T.e} de la forge` };
+  if (n.why.includes('noise')) return { path, root: n, why: `🐑 n'aime pas le bruit des 🚂 : la laine pousse moins vite`, fix: `éloigne la bergerie de l'atelier 🚂` };
+  if (isGift(n)) {
+    if (S.map.distToRoute(n) > PICK) return { path, root: n, why: `🎅 ne passe pas près de ${n.T.e} : ses cadeaux ne sont jamais ramassés`, fix: `pose ${n.T.e} au bord du ruban rouge`, kind: 'far' };
+    if (n.wait > 0.5) return { path, root: n, why: `📦 ${n.T.e} est plein : le 🎅 passe trop rarement (un tour en ${f1(lapTime())} s)`, fix: `🦌 accélère le traîneau (bouton en bas à gauche) ou améliore la récolte`, kind: 'wait' };
+  }
+  if (n.jam > 0.5) return { path, root: n, why: `🐢 ${n.T.e} est trop loin de ses clients : les lutins ne suivent pas`, fix: `rapproche-les (évite de traverser la rivière hors des ponts 🌉) ou prends un transport plus rapide`, kind: 'jam' };
   if (n.sur > 0.5) {
     const cs = L.filter((c) => c !== n && consumes(c, n.T.out));
     const c = cs.find((x) => x.full > 0.5) || cs[0];
@@ -171,7 +285,7 @@ function diag(n, L, depth = 0, path = []) {
     const g = n.miss, P = L.filter((p) => p.T.out === g);
     if (!P.length) return { path, root: n, why: `aucun bâtiment ne produit ${G[g].e}`, fix: `récupère un bâtiment qui produit ${G[g].e} au 🔨 Chantier`, kind: 'none' };
     const jp = P.find((p) => p.jam > 0.5);
-    if (jp) { path.push(jp); return { path, root: jp, why: `🐢 ${jp.T.e} est trop loin de ${n.T.e} : les ${G[g].e} arrivent trop lentement`, fix: `rapproche ${jp.T.e} de ${n.T.e}`, kind: 'jam' }; }
+    if (jp) { path.push(jp); return { path, root: jp, why: `🐢 ${jp.T.e} est trop loin de ${n.T.e} : les ${G[g].e} arrivent trop lentement`, fix: `rapproche ${jp.T.e} de ${n.T.e}${S.map.crossesRiver(jp, n) ? ' (la rivière double le trajet : passe par un pont 🌉)' : ''}`, kind: 'jam' }; }
     if (depth < 4) {
       const p = P.reduce((a, b) => (a.st > b.st ? a : b));
       if (p.st > 0.3) return diag(p, L, depth + 1, path);
@@ -189,18 +303,15 @@ function renderInfo() {
   if (!n || performance.now() > S.infoUntil || !S.nodes.includes(n)) { if (n) hideInfo(); return; }
   const L = live(), I = $('info');
   let h;
-  if (isSink(n)) {
-    const r = S.hist.reduce((s, x) => s + x[1], 0) / 3;
-    h = `<div class="h"><span>${n.T.e} ${n.T.nm}</span></div>Reçoit environ <b>${fmt(r)} ⭐/s</b>. Rapproche les ateliers de cadeaux 🪀🧸🚂🤖.`;
-    S.hl = null;
-  } else if (isDeco(n)) {
-    h = `<div class="h"><span>🎄 Sapin central</span></div>Les bâtiments à moins de 80 px produisent <b>+30 %</b>. Le cercle vert montre sa portée.`;
+  if (isDeco(n)) {
+    h = `<div class="h"><span>🎄 Sapin décoré</span></div>Les bâtiments à moins de 80 px produisent <b>+30 %</b>. Le cercle montre sa portée.`;
     S.hl = null;
   } else {
     const e = Math.round(n.wk * 100), col = e > 75 ? '#43a047' : e > 40 ? '#fb8c00' : '#e53935', d = diag(n, L);
     const chain = d.path.length > 1 ? d.path.map((p) => p.T.e).join(' ← ') : '';
+    const extra = n.why.includes('tree') ? ' 🎄 +30 %' : '';
     h = `<div class="h"><span>${n.T.e} ${n.T.nm} · Niv.${n.lvl}</span><span style="color:${col}">${e} %</span></div><div class="bar"><i style="width:${e}%;background:${col}"></i></div>
-Produit <b>${f1(n.wk * n.maxRate)}/s</b> sur <b>${f1(n.maxRate)}/s</b> max.${d.root ? `<div class="chain">${chain ? chain + '<br>' : ''}${d.why}</div><div class="fix">👉 ${d.fix}</div>` : `<div style="margin-top:4px;font-weight:700">${d.why}</div>`}`;
+Produit <b>${f1(n.wk * n.maxRate)}/s</b> sur <b>${f1(n.maxRate)}/s</b> max.${extra}${d.root ? `<div class="chain">${chain ? chain + '<br>' : ''}${d.why}</div><div class="fix">👉 ${d.fix}</div>` : `<div style="margin-top:4px;font-weight:700">${d.why}</div>`}`;
     S.hl = { set: new Set(d.path.length > 1 || d.root ? d.path : []), root: d.root };
   }
   I.innerHTML = h; I.style.display = 'block';
@@ -209,20 +320,23 @@ Produit <b>${f1(n.wk * n.maxRate)}/s</b> sur <b>${f1(n.maxRate)}/s</b> max.${d.r
 // ---------- Chantier
 const has = (t) => S.nodes.some((n) => n.t === t);
 const cnt = (t) => S.nodes.filter((n) => n.t === t).length;
+const freePatch = (kind, t) => S.map.patches.filter((p) => p.kind === kind).length * 2 > cnt(t);
 function pool() {
   const L = [];
-  if (!has('plush')) L.push({ must: 1, ic: '🧸', ti: 'Atelier Peluches', de: '🐑 Bergerie + 🪡 Filature + 🧸 · 🎁 40', k: 'build', add: ['farm', 'spin', 'plush'], nw: 1 });
-  else if (!has('train')) L.push({ must: 1, ic: '🚂', ti: 'Atelier Trains', de: '⛏️ Mine + 🔥 Forge + 🚂 · 🎁 120 (veut aussi 🪵)', k: 'build', add: ['mine', 'forge', 'train'], nw: 1 });
+  if (!has('plush')) L.push({ must: 1, ic: '🧸', ti: 'Atelier Peluches', de: '🐑 Bergerie (au pâturage) + 🪡 Filature + 🧸 · 🎁 40', k: 'build', add: ['farm', 'spin', 'plush'], nw: 1 });
+  else if (!has('train')) L.push({ must: 1, ic: '🚂', ti: 'Atelier Trains', de: '⛏️ Mine (en montagne) + 🔥 Forge + 🚂 · 🎁 120 (veut aussi 🪵)', k: 'build', add: ['mine', 'forge', 'train'], nw: 1 });
   else if (!has('robot')) L.push({ must: 1, ic: '🤖', ti: 'Atelier Robots', de: '🤖 · 🎁 300 · veut ⚙️ + 🧣', k: 'build', add: ['robot'], nw: 1 });
-  if (S.tier < 2) L.push({ w: 4, ic: TIERS[S.tier + 1].e, ti: 'Transport : ' + TIERS[S.tier + 1].n, de: 'Tous les trajets : ' + TIERS[S.tier].e + ' → ' + TIERS[S.tier + 1].e + ' (bien plus rapides)', k: 'trans' });
-  L.push({ w: 3, ic: '🌲', ti: 'Forêt', de: 'Encore plus de 🪵', k: 'build', add: ['forest'] });
-  if (has('farm')) L.push({ w: 3, ic: '🐑', ti: 'Bergerie', de: 'Encore plus de 🧶', k: 'build', add: ['farm'] });
-  if (has('mine')) L.push({ w: 3, ic: '⛏️', ti: 'Mine', de: 'Encore plus de 🪨', k: 'build', add: ['mine'] });
+  L.push({ w: 4, ic: '🦌', ti: 'Renne en plus', de: `Le traîneau du 🎅 va 20 % plus vite (tour en ${f1(lapTime() / 1.2)} s)`, k: 'reindeer' });
+  if (S.tier < 2) L.push({ w: 3, ic: TIERS[S.tier + 1].e, ti: 'Transport : ' + TIERS[S.tier + 1].n, de: 'Les lutins : ' + TIERS[S.tier].e + ' → ' + TIERS[S.tier + 1].e + ' (bien plus rapides)', k: 'trans' });
+  if (freePatch('forest', 'forest')) L.push({ w: 3, ic: '🌲', ti: 'Forêt', de: 'Encore plus de 🪵 (à poser sur une forêt)', k: 'build', add: ['forest'] });
+  if (has('farm') && freePatch('pasture', 'farm')) L.push({ w: 3, ic: '🐑', ti: 'Bergerie', de: 'Encore plus de 🧶 (à poser sur un pâturage)', k: 'build', add: ['farm'] });
+  if (has('mine') && freePatch('mountain', 'mine')) L.push({ w: 3, ic: '⛏️', ti: 'Mine', de: 'Encore plus de 🪨 (à poser en montagne)', k: 'build', add: ['mine'] });
   if (has('spin')) L.push({ w: 2, ic: '🪡', ti: 'Filature', de: 'Encore plus de 🧣', k: 'build', add: ['spin'] });
   if (has('forge')) L.push({ w: 2, ic: '🔥', ti: 'Forge', de: 'Encore plus de ⚙️', k: 'build', add: ['forge'] });
+  if (cnt('tree') < 2) L.push({ w: 2, ic: '🎄', ti: 'Sapin décoré', de: '+30 % de production aux bâtiments autour de lui', k: 'build', add: ['tree'] });
   if (cnt('woodtoy') < 3) L.push({ w: 2, ic: '🪀', ti: 'Atelier 🪀 de plus', de: 'Encore des jouets en bois', k: 'build', add: ['woodtoy'] });
   ['plush', 'train', 'robot'].forEach((t) => { if (has(t) && cnt(t) < 3) L.push({ w: 2, ic: T[t].e, ti: 'Atelier ' + T[t].e + ' de plus', de: T[t].nm + ' : un atelier de plus', k: 'build', add: [t] }); });
-  if (S.chIdx >= 4 && !has('mrs')) L.push({ w: 3, ic: '🤶', ti: 'Mère Noël', de: 'Elle aussi reçoit les cadeaux : un 2ᵉ point de livraison', k: 'build', add: ['mrs'], nw: 1 });
+  if (S.chIdx >= 4 && S.santas.length < 2) L.push({ w: 4, ic: '🤶', ti: 'Mère Noël', de: 'Un 2ᵉ traîneau sur la route : les cadeaux sont ramassés 2× plus souvent', k: 'mrs', nw: 1 });
   return L;
 }
 function drawCards() {
@@ -243,49 +357,55 @@ function openPick() {
   const C = $('cards'); C.innerHTML = '';
   drawCards().forEach((c) => {
     const d = document.createElement('div'); d.className = 'card';
-    d.innerHTML = `<b>${c.ic}</b><div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${c.de}</div></div>`;
+    const icon = c.k === 'build' && ASSETS ? `<img src="${bImg(c.add[c.add.length - 1])}" alt="" class="cimg">` : `<b>${c.ic}</b>`;
+    d.innerHTML = `${icon}<div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${c.de}</div></div>`;
     d.onclick = () => choose(c); C.appendChild(d);
   });
   $('pick').style.display = 'flex';
 }
 function choose(c) {
   S.pending--; S.picking = false; S.timeScale = 1; $('pick').style.display = 'none';
-  if (c.k === 'build') { c.add.forEach((t) => add(t, 0, 0, true)); toast('📦 Dans ta réserve : glisse-les sur la carte quand tu es prêt'); }
-  if (c.k === 'trans') { S.tier++; toast(TIERS[S.tier].e + ' ' + TIERS[S.tier].n + ' sur tous les trajets !'); }
+  if (c.k === 'build') { c.add.forEach((t) => add(t, 0, 0, true)); toast(T[c.add[0]].terrain ? `📦 Dans ta réserve : ${T[c.add[0]].e} se pose seulement sur son terrain (il s'illumine)` : '📦 Dans ta réserve : glisse-les sur la carte quand tu es prêt'); }
+  if (c.k === 'trans') { S.tier++; toast(TIERS[S.tier].e + ' ' + TIERS[S.tier].n + ' pour tous les lutins !'); }
+  if (c.k === 'reindeer') { S.reindeer *= 1.2; toast(`🦌 Un renne de plus : un tour en ${f1(lapTime())} s`); }
+  if (c.k === 'mrs') { S.santas.push({ s: S.santas[0].s + S.map.routeLen / 2, who: 'mrs', face: 1 }); toast('🤶 La Mère Noël rejoint la tournée !'); }
 }
 
 // ---------- simulation
 function produce(n, q) {
   let extra = 0;
-  if (S.fx.bell && Math.random() < S.fx.bell) { extra = 1; pop(n, '×2 !', '#aed581'); }
+  if (S.fx.bell && Math.random() < S.fx.bell) { extra = 1; pop(n, '×2 !', '#c5e1a5'); }
   n.stock += q + extra;
-  if (extra && n.T.out === 'cadeau') n.dbl += 2;
+  if (extra && isGift(n)) n.dbl += 2;
 }
 function sim(dt) {
-  const L = live(), tr = TIERS[S.tier], B = S.fx.batch, cap = CAP();
+  const L = live(), tr = TIERS[S.tier], B = S.fx.batch, cap = CAP(), gcap = GCAP();
   for (const n of L) {
     const T0 = n.T;
-    if (isSink(n) || isDeco(n)) continue;
-    n.hp = T0.fragile && L.some((f) => f.T.heat && dist(f, n) < f.T.heat) ? 2 : 1;
+    if (isDeco(n)) continue;
+    n.why = neighbourhood(n, L, new Map()).why;
     const cyc = (T0.cyc * (B > 1 ? 2 : 1)) / prodMult(n, L);
     n.maxRate = B / cyc;
+    const myCap = isGift(n) ? gcap : cap;
     let working, starving = false;
     if (T0.kind === 'src') {
-      working = n.stock < cap;
+      working = n.stock < myCap;
       if (working) { n.prog += dt / cyc; if (n.prog >= 1) { n.prog = 0; produce(n, B); } }
       n.crafting = working;
     } else {
-      if (!n.crafting && n.stock < cap && T0.in.every((g) => (n.inv[g] || 0) >= B)) { T0.in.forEach((g) => { n.inv[g] -= B; }); n.crafting = true; n.prog = 0; }
+      if (!n.crafting && n.stock < myCap && T0.in.every((g) => (n.inv[g] || 0) >= B)) { T0.in.forEach((g) => { n.inv[g] -= B; }); n.crafting = true; n.prog = 0; }
       if (n.crafting) { n.prog += dt / cyc; if (n.prog >= 1) { n.prog = 0; n.crafting = false; produce(n, B); } }
       working = n.crafting;
-      if (!n.crafting && n.stock < cap) { const m = T0.in.find((g) => (n.inv[g] || 0) < B); if (m) { starving = true; n.miss = m; } }
-      n.full = ema(n.full, T0.in.every((g) => (n.inv[g] || 0) >= 2 * B) && n.stock < cap ? 1 : 0, dt);
+      if (!n.crafting && n.stock < myCap) { const m = T0.in.find((g) => (n.inv[g] || 0) < B); if (m) { starving = true; n.miss = m; } }
+      n.full = ema(n.full, T0.in.every((g) => (n.inv[g] || 0) >= 2 * B) && n.stock < myCap ? 1 : 0, dt);
     }
+    if (isGift(n)) n.wait = ema(n.wait, n.stock >= gcap ? 1 : 0, dt);
     n.wk = ema(n.wk, working ? 1 : 0, dt);
     n.st = ema(n.st, starving ? 1 : 0, dt);
   }
+  // lutins : ressources entre bâtiments
   for (const p of L) {
-    if (!p.T.out) continue;
+    if (!p.T.out || p.T.out === 'cadeau') continue;
     const g = p.T.out;
     while (p.car.length < tr.c) p.car.push(0);
     for (let i = 0; i < p.car.length && p.stock > 0; i++) {
@@ -293,25 +413,22 @@ function sim(dt) {
       let best = null, bs = 1e9, bl = 0;
       for (const c of L) {
         if (c === p || !consumes(c, g)) continue;
-        const d = dist(p, c);
-        const load = isSink(c) ? 0 : (c.inv[g] || 0) + (c.inc[g] || 0);
+        const load = (c.inv[g] || 0) + (c.inc[g] || 0);
         if (load >= cap) continue;
-        const s = load / B + d / 80;
+        const s = load / B + tripDur(p, c) * 1.5;
         if (s < bs) { bs = s; best = c; bl = load; }
       }
       if (!best) break;
-      const d = dist(p, best);
-      const q = Math.min(S.fx.carry, p.stock, isSink(best) ? S.fx.carry : cap - bl);
-      const dur = Math.max(0.12, d / tripSpeed(p, best, d));
+      const q = Math.min(S.fx.carry, p.stock, cap - bl);
+      const dur = tripDur(p, best);
       p.car[i] = S.gt + dur * 2;
       p.stock -= q;
-      const dbl = g === 'cadeau' ? Math.min(p.dbl, q) : 0; p.dbl -= dbl;
       best.inc[g] = (best.inc[g] || 0) + q;
-      S.items.push({ g, a: p, b: best, t: 0, dur, q, dbl, val: giftVal(p) });
+      S.items.push({ g, a: p, b: best, t: 0, dur, q });
       const k = p.id + '-' + best.id; S.flow.set(k, (S.flow.get(k) || 0) + q);
     }
     const freeCar = p.car.some((t) => t <= S.gt);
-    p.sur = ema(p.sur, p.stock >= cap && freeCar && g !== 'cadeau' ? 1 : 0, dt);
+    p.sur = ema(p.sur, p.stock >= cap && freeCar ? 1 : 0, dt);
     p.jam = ema(p.jam, p.stock >= cap && !freeCar ? 1 : 0, dt);
   }
   const dec = Math.exp(-dt / 1.5);
@@ -320,41 +437,65 @@ function sim(dt) {
     it.t += dt;
     if (it.t < it.dur) continue;
     it.done = 1;
-    const b = it.b; b.inc[it.g] -= it.q;
-    if (isSink(b)) {
-      const v = it.val * it.q + (S.fx.rainbow ? it.val * it.dbl * 2 : 0);
-      S.score += v; S.wallet += v; S.hist.push([S.gt, v]);
-      S.delivered.add(it.a.t); S.gifts += it.q;
-      S.chProg += it.q * S.fx.chMul;
-      S.pops.push({ x: b.x + (Math.random() * 20 - 10), y: b.y - 26, txt: '+' + fmt(v), t0: S.gt, col: it.dbl && S.fx.rainbow ? '#ea80fc' : '#ffd54f' });
-      if (S.fx.ho) { S.hoCnt += it.q; if (S.hoCnt >= 15) { S.hoCnt -= 15; S.hoUntil = S.gt + 3; toast('🎺 Ho ho ho ! Production ×2 pendant 3 s'); } }
-    } else b.inv[it.g] = (b.inv[it.g] || 0) + it.q;
+    if (it.fly) continue;
+    const b = it.b; b.inc[it.g] -= it.q; b.inv[it.g] = (b.inv[it.g] || 0) + it.q;
   }
   S.items = S.items.filter((i) => !i.done);
+  // tournée du Père Noël : ramassage des cadeaux
+  const sp = santaSpeed();
+  for (const sa of S.santas) {
+    sa.s += sp * dt;
+    const p = S.map.at(sa.s);
+    sa.x = p.x; sa.y = p.y; if (Math.abs(p.dx) > 0.3) sa.face = p.dx >= 0 ? 1 : -1;
+    for (const w of L) {
+      if (!isGift(w) || w.stock < 1 || dist(w, sa) > PICK) continue;
+      const q = Math.floor(w.stock), dbl = Math.min(w.dbl, q);
+      w.stock -= q; w.dbl -= dbl;
+      const v = giftVal(w) * q + (S.fx.rainbow ? giftVal(w) * dbl * 2 : 0);
+      S.score += v; S.wallet += v; S.hist.push([S.gt, v]);
+      S.delivered.add(w.t); S.gifts += q; S.chProg += q * S.fx.chMul;
+      S.items.push({ g: 'cadeau', a: { x: w.x, y: w.y }, b: sa, t: 0, dur: 0.35, q, fly: 1 });
+      S.pops.push({ x: w.x, y: w.y - 30, txt: '+' + fmt(v), t0: S.gt, col: dbl && S.fx.rainbow ? '#f48fb1' : '#ffe082' });
+      sa.bump = S.gt;
+      if (S.fx.ho) { S.hoCnt += q; if (S.hoCnt >= 15) { S.hoCnt -= 15; S.hoUntil = S.gt + 3; toast('🎺 Ho ho ho ! Production ×2 pendant 3 s'); } }
+    }
+  }
+  // les boutons se repoussent ; les ressources restent sur leur terrain
   for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
     const a = L[i], b = L[j], d = dist(a, b) || 0.1;
-    if (d < 48) { const p = (48 - d) / 2, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d; if (a !== S.drag) { a.x -= ux * p; a.y -= uy * p; } if (b !== S.drag) { b.x += ux * p; b.y += uy * p; } }
+    if (d < 50) { const p = (50 - d) / 2, ux = (b.x - a.x) / d, uy = (b.y - a.y) / d; if (a !== S.drag) { a.x -= ux * p; a.y -= uy * p; } if (b !== S.drag) { b.x += ux * p; b.y += uy * p; } }
   }
-  for (const n of L) { n.x = Math.max(MINX, Math.min(MAXX, n.x)); n.y = Math.max(MINY, Math.min(MAXY, n.y)); }
+  for (const n of L) {
+    if (n === S.drag) continue;
+    n.x = Math.max(MINX, Math.min(MAXX, n.x)); n.y = Math.max(MINY, Math.min(MAXY, n.y));
+    if (n.T.terrain) {
+      const pa = S.map.nearestPatch(n, n.T.terrain);
+      const d = dist(n, pa), lim = pa.r - 8;
+      if (d > lim) { n.x = pa.x + ((n.x - pa.x) / d) * lim; n.y = pa.y + ((n.y - pa.y) / d) * lim; }
+    }
+  }
   const flag = new Set();
   for (const w of L) {
-    if (w.T.kind !== 'gift') continue;
-    if (w.wk > 0.75 && w.jam < 0.5) continue;
+    if (!isGift(w)) continue;
+    if (w.wk > 0.75 && w.jam < 0.5 && w.wait < 0.5) continue;
     const d = diag(w, L);
-    if (d.root && (d.root !== w || d.kind === 'jam')) flag.add(d.root);
+    if (d.root && (d.root !== w || d.kind === 'jam' || d.kind === 'far' || d.kind === 'wait')) flag.add(d.root);
   }
   for (const n of L) n.gs = ema(n.gs, flag.has(n) ? 1 : 0, dt);
-  if (!S.glHint && S.gt > 12 && L.some((n) => n.gs > 0.6)) { S.glHint = 1; toast('🔻 Un GOULOT freine ta chaîne : touche-le une fois pour savoir quoi faire'); }
+  if (!S.glHint && S.gt > 14 && L.some((n) => n.gs > 0.6)) { S.glHint = 1; toast('🔻 Un GOULOT freine ta chaîne : touche-le une fois pour savoir quoi faire'); }
   while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouveau bâtiment dispo : touche le Chantier en bas !'); }
-  if (!S.upHint && L.some(canUp)) { S.upHint = 1; toast('⬆ Double-tape un bâtiment avec la flèche verte pour l’améliorer avec tes 🎁'); }
+  if (!S.upHint && L.some(canUp)) { S.upHint = 1; toast('⬆ Double-tape un bouton avec la flèche verte pour l’améliorer avec tes 🎁'); }
+  if (!S.santaHint && S.wallet >= santaCost() && S.gt > 8) { S.santaHint = 1; toast('🦌 Accélère le traîneau avec le bouton en bas à gauche'); }
 }
 
 function status(n, L) {
-  if (isSink(n) || isDeco(n)) return ['', ''];
-  const g = n.T.out;
-  if (!L.some((c) => c !== n && consumes(c, g))) return ['', 'idle'];
+  if (isDeco(n)) return ['', ''];
+  if (isGift(n) && S.map.distToRoute(n) > PICK) return ['loin du 🎅', 'far'];
+  if (!isGift(n) && !L.some((c) => c !== n && consumes(c, n.T.out))) return ['', 'idle'];
   if (n.gs > 0.6) return ['🔻 GOULOT', 'gl'];
-  if (n.hp > 1) return ['🔥 ralenti', 'heat'];
+  if (n.why.includes('heat')) return ['🔥 ralenti', 'heat'];
+  if (n.why.includes('noise')) return ['🚂 trop de bruit', 'noise'];
+  if (isGift(n) && n.wait > 0.6) return ['📦 attend 🎅', 'wait'];
   if (n.jam > 0.6) return ['🐢 trop loin', 'jam'];
   if (n.T.in && !n.crafting && n.st > 0.5) return ['manque ' + G[n.miss].e, 'starve'];
   if (n.sur > 0.6) return ['😴 en trop', 'sur'];
@@ -363,81 +504,146 @@ function status(n, L) {
 }
 
 // ---------- rendu
+function drawMap() {
+  const m = S.map;
+  let h = `<rect x="-300" y="0" width="900" height="${MAPH}" fill="#18364f"/><rect x="-300" y="0" width="900" height="${MAPH}" fill="url(#vpn-felt)"/>`;
+  for (const p of m.patches) {
+    const tr = TERRAINS[p.kind];
+    h += `<g class="patch" data-kind="${p.kind}"><path d="${p.d}" fill="${tr.fb}" filter="url(#vpn-shadow)"/><path d="${p.d}" fill="${tr.fill}"/><path d="${p.d}" fill="none" stroke="${tr.edge}" stroke-width="1.6" stroke-dasharray="4 3.2" transform="translate(${p.x} ${p.y}) scale(.9) translate(${-p.x} ${-p.y})"/></g>`;
+  }
+  h += `<path d="${m.riverD}" fill="none" stroke="#3d6e99" stroke-width="27" stroke-linecap="round"/><path d="${m.riverD}" fill="none" stroke="url(#vpn-water)" stroke-width="22" stroke-linecap="round"/><path d="${m.riverD}" fill="none" stroke="#e3f2fd" stroke-width="1.3" stroke-dasharray="5 4" opacity=".7"/>`;
+  for (const b of m.bridges) {
+    const a = (b.ang * 180) / Math.PI + 90;
+    h += `<g transform="translate(${b.x} ${b.y}) rotate(${a})" filter="url(#vpn-shadow)"><rect x="-13" y="-21" width="26" height="42" rx="5" fill="#a1785a"/><rect x="-10" y="-18" width="20" height="36" rx="3" fill="none" stroke="#f3e5d0" stroke-width="1.2" stroke-dasharray="3 2.4"/><line x1="-13" y1="-7" x2="13" y2="-7" stroke="#7b573d" stroke-width="1.4"/><line x1="-13" y1="7" x2="13" y2="7" stroke="#7b573d" stroke-width="1.4"/></g>`;
+  }
+  h += `<path id="pickband" d="${m.routeD}" fill="none" stroke="#ffe082" stroke-opacity=".0" stroke-width="${PICK * 2}" stroke-linejoin="round"/>`;
+  h += `<path d="${m.routeD}" fill="none" stroke="#7f1d1d" stroke-width="17" stroke-linejoin="round" filter="url(#vpn-shadow)"/><path d="${m.routeD}" fill="none" stroke="url(#vpn-ribbon)" stroke-width="13" stroke-linejoin="round"/><path d="${m.routeD}" fill="none" stroke="#fff8e7" stroke-width="1.3" stroke-dasharray="4 3.5"/>`;
+  Bg.innerHTML = h;
+}
 const ln = (a, b, c, w, da, op) => `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${c}" stroke-width="${w}" ${da ? `stroke-dasharray="${da}"` : ''} stroke-opacity="${op}" stroke-linecap="round"/>`;
+const goodIcon = (g, x, y, s) => (ASSETS ? `<image href="${gImg(g)}" x="${x - s / 2}" y="${y - s / 2}" width="${s}" height="${s}"/>` : `<circle cx="${x}" cy="${y}" r="${s / 2}" fill="#000a"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="${s * 0.62}">${G[g].e}</text>`);
 function render() {
   const L = live(), focus = S.drag && S.moved ? S.drag : null, hl = S.hl;
   const byId = {}; L.forEach((n) => { byId[n.id] = n; });
+  // terrains : on illumine ceux où le bouton tenu peut se poser
+  const wantKind = focus && focus.T.terrain;
+  if (S.lastWant !== wantKind) {
+    S.lastWant = wantKind;
+    Bg.querySelectorAll('.patch').forEach((p) => { p.setAttribute('opacity', wantKind ? (p.dataset.kind === wantKind ? 1 : 0.35) : 1); p.classList.toggle('glow', !!wantKind && p.dataset.kind === wantKind); });
+  }
+  const band = $('pickband');
+  if (band) band.setAttribute('stroke-opacity', focus && isGift(focus) ? 0.16 : 0);
   let h = '';
   if (focus) for (const n of L) {
     if (n === focus || !related(focus, n)) continue;
     const p = focus.T.out && consumes(n, focus.T.out) ? focus : n, q = p === focus ? n : focus;
-    h += ln(p, q, G[p.T.out].c, 2, '2 5', 0.5);
+    h += ln(p, q, G[p.T.out].c, 2, '2 5', 0.6);
   }
   for (const [k, v] of S.flow) {
     const [a, b] = k.split('-').map((x) => byId[x]);
     if (!a || !b) continue;
     const on = (!focus || a === focus || b === focus) && (!hl || !hl.set.size || (hl.set.has(a) && hl.set.has(b)));
-    const slow = a.jam > 0.5;
-    let col = slow ? '#ff7043' : G[a.T.out].c, op = on ? Math.min(0.9, 0.35 + v * 0.25) : 0.07;
-    if (a.sur > 0.6 && !slow) { col = '#78909c'; op *= 0.5; }
-    const w = Math.min(7, 1.5 + v * 0.9);
-    if (S.tier === 0) h += ln(a, b, col, w, slow ? '' : '1 6', op);
-    else if (S.tier === 1) h += ln(a, b, col, w + 1, '', op * 0.85);
-    else h += ln(a, b, '#8d6e63', w + 6, '2 4', op) + ln(a, b, col, w, '', op);
-    if (slow && on) { const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; h += `<circle cx="${mx}" cy="${my}" r="9" fill="#bf360c"/><text x="${mx}" y="${my}" text-anchor="middle" dominant-baseline="central" font-size="11">🐢</text>`; }
+    const slow = a.jam > 0.5, wet = S.map.crossesRiver(a, b);
+    let col = slow ? '#ff8a50' : G[a.T.out].c, op = on ? Math.min(0.95, 0.45 + v * 0.25) : 0.07;
+    if (a.sur > 0.6 && !slow) { col = '#9e9e9e'; op *= 0.5; }
+    const w = Math.min(6, 1.8 + v * 0.8);
+    // fil de couture : tirets
+    if (S.tier === 0) h += ln(a, b, col, w, '5 5', op);
+    else if (S.tier === 1) h += ln(a, b, '#3e2723', w + 3, '', op * 0.5) + ln(a, b, col, w, '7 3', op);
+    else h += ln(a, b, '#6d4c41', w + 7, '2 4', op) + ln(a, b, col, w, '', op);
+    if (on && (slow || wet)) { const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; h += `<circle cx="${mx}" cy="${my}" r="9" fill="${slow ? '#bf360c' : '#1e5a8a'}" stroke="#fff8e7" stroke-width="1" stroke-dasharray="2 1.5"/><text x="${mx}" y="${my}" text-anchor="middle" dominant-baseline="central" font-size="10">${slow ? '🐢' : '🌊'}</text>`; }
   }
   Lk.innerHTML = h;
   h = '';
   for (const it of S.items) {
-    const f = it.t / it.dur, x = it.a.x + (it.b.x - it.a.x) * f, y = it.a.y + (it.b.y - it.a.y) * f, on = !focus || it.a === focus || it.b === focus;
-    h += `<g opacity="${on ? 1 : 0.08}"><circle cx="${x}" cy="${y}" r="8" fill="#000a"/><text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="central" font-size="10">${G[it.g].e}</text>${it.q > 1 ? `<text x="${x + 8}" y="${y - 7}" font-size="8" font-weight="900" fill="#fff">×${it.q}</text>` : ''}</g>`;
+    const f = Math.min(1, it.t / it.dur), x = it.a.x + (it.b.x - it.a.x) * f, y = it.a.y + (it.b.y - it.a.y) * f - (it.fly ? Math.sin(f * Math.PI) * 22 : 0);
+    const on = it.fly || !focus || it.a === focus || it.b === focus;
+    h += `<g opacity="${on ? 1 : 0.08}">${goodIcon(it.g, x, y, it.fly ? 18 : 15)}${it.q > 1 ? `<text x="${x + 8}" y="${y - 7}" font-size="8" font-weight="900" fill="#fff" stroke="#3e2723" stroke-width="2" paint-order="stroke">×${it.q}</text>` : ''}</g>`;
   }
   It.innerHTML = h;
+  // traîneaux
+  h = '';
+  for (const sa of S.santas) {
+    if (sa.x == null) { const p = S.map.at(sa.s); sa.x = p.x; sa.y = p.y; }
+    const bump = sa.bump != null && S.gt - sa.bump < 0.3 ? 1.15 : 1, bob = Math.sin(S.gt * 6 + sa.s) * 1.5;
+    const img = ASSETS ? `<image href="assets/${sa.who}.svg" x="-30" y="-24" width="60" height="40" filter="url(#vpn-shadow)"/>` : `<text text-anchor="middle" dominant-baseline="central" font-size="30">${sa.who === 'mrs' ? '🤶' : '🎅'}</text><text x="${-18}" y="6" font-size="16">🛷</text>`;
+    h += `<g transform="translate(${sa.x} ${sa.y + bob}) scale(${sa.face * bump} ${bump})">${img}</g>`;
+  }
+  Sl.innerHTML = h;
   h = '';
   S.pops = S.pops.filter((p) => S.gt - p.t0 < (p.big ? 1.8 : 1.2));
-  for (const p of S.pops) { const a = (S.gt - p.t0) / (p.big ? 1.8 : 1.2); h += `<text x="${p.x}" y="${p.y - a * 26}" text-anchor="middle" font-size="${p.big ? 13 : 12}" font-weight="900" fill="${p.col}" stroke="#000" stroke-width=".5" opacity="${1 - a}">${p.txt}</text>`; }
+  for (const p of S.pops) { const a = (S.gt - p.t0) / (p.big ? 1.8 : 1.2); h += `<text x="${p.x}" y="${p.y - a * 26}" text-anchor="middle" font-size="${p.big ? 12 : 13}" font-weight="900" fill="${p.col}" stroke="#3e2723" stroke-width="2.4" paint-order="stroke" opacity="${1 - a}">${p.txt}</text>`; }
+  // aperçu du gain pendant le glisser
+  if (focus && S.time > 0) {
+    const onMap = focus.y < MAPH - 12;
+    let txt, col;
+    const err = onMap ? placeError(focus, focus) : '';
+    if (!onMap) { txt = 'lâche ici pour annuler'; col = '#8d6e63'; }
+    else if (err) { txt = err; col = '#c62828'; }
+    else {
+      if (!S.prevT || performance.now() - S.prevT > 90) {
+        S.prevT = performance.now();
+        const pos = new Map([[focus, { x: focus.x, y: focus.y }]]);
+        if (focus.inTray) { focus.inTray = false; S.preview = estimate(pos) - S.base; focus.inTray = true; }
+        else S.preview = estimate(pos) - S.base;
+      }
+      const d = S.preview || 0;
+      if (Math.abs(d) < 0.5) { txt = '= pareil'; col = '#6d6d6d'; }
+      else { txt = (d > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(d)) + ' ⭐/s'; col = d > 0 ? '#2e7d32' : '#c62828'; }
+      if (isGift(focus) && S.map.distToRoute(focus) > PICK) { txt = 'trop loin du ruban 🎅'; col = '#c62828'; }
+    }
+    const w = Math.max(70, txt.length * 6.4 + 18), x = Math.max(w / 2 + 4, Math.min(300 - w / 2 - 4, focus.x)), y = Math.max(14, focus.y - 66);
+    h += `<g transform="translate(${x} ${y})"><rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="12" fill="${col}" stroke="#fff8e7" stroke-width="1.6"/><rect x="${-w / 2 + 3}" y="-9" width="${w - 6}" height="18" rx="9" fill="none" stroke="#fff8e7" stroke-width=".8" stroke-dasharray="3 2" opacity=".8"/><text text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="900" fill="#fff">${txt}</text></g>`;
+  }
   Fx.innerHTML = h;
   let slot = 0;
-  const C = 147.6;
+  const C = 2 * Math.PI * 26;
   for (const n of S.nodes) {
-    if (n.inTray && n !== S.drag) { n.x = 28 + slot * 46; n.y = TRAYY; slot++; }
+    if (n.inTray && n !== S.drag) { n.x = 28 + slot * 48; n.y = TRAYY; slot++; }
     const map = !n.inTray;
-    n.g.setAttribute('transform', `translate(${n.x},${n.y})`);
-    if (n.heat) { n.heat.setAttribute('cx', n.x); n.heat.setAttribute('cy', n.y); n.heat.style.display = map || n === S.drag ? '' : 'none'; }
-    if (n.aura) { n.aura.setAttribute('cx', n.x); n.aura.setAttribute('cy', n.y); n.aura.style.display = n === S.drag || S.infoN === n ? '' : 'none'; }
-    const isRel = !focus || n === focus || related(focus, n) || isDeco(focus);
+    n.g.setAttribute('transform', `translate(${n.x},${n.y})${n === S.drag && S.moved ? ' scale(1.12)' : ''}`);
+    const showZone = map || n === S.drag;
+    if (n.heat) { n.heat.setAttribute('cx', n.x); n.heat.setAttribute('cy', n.y); n.heat.style.display = showZone ? '' : 'none'; }
+    if (n.noise) { n.noise.setAttribute('cx', n.x); n.noise.setAttribute('cy', n.y); n.noise.style.display = n === S.drag || (focus && focus.T.quiet) ? '' : 'none'; }
+    if (n.aura) { n.aura.setAttribute('cx', n.x); n.aura.setAttribute('cy', n.y); n.aura.style.display = showZone ? '' : 'none'; }
+    const isRel = !focus || n === focus || related(focus, n) || isDeco(focus) || isDeco(n);
     const inHl = hl && hl.set.size && hl.set.has(n);
-    n.rc.style.display = n.inTray && n !== S.drag ? 'none' : '';
+    n.rc.style.display = n === S.drag || (focus && map && related(focus, n)) || S.infoN === n || (hl && inHl) ? '' : 'none';
     const sleepy = map && n.sur > 0.6;
     let op = 1;
-    if (map) { if (focus && !isRel) op = 0.13; else if (hl && hl.set.size && !inHl) op = 0.3; else if (sleepy) op = 0.6; }
+    if (map) { if (focus && !isRel) op = 0.2; else if (hl && hl.set.size && !inHl) op = 0.35; else if (sleepy) op = 0.65; }
     n.g.setAttribute('opacity', op);
-    if (!n.T.big && !isDeco(n)) n.body.setAttribute('fill', sleepy ? '#546e7a' : n.T.col);
     const pulse = n.inTray && n !== S.drag;
     n.halo.setAttribute('class', pulse ? 'halo' : '');
     n.halo.setAttribute('opacity', n === focus || pulse || inHl ? 1 : 0);
-    n.halo.setAttribute('stroke', inHl ? '#ff5252' : '#ffd54f');
+    n.halo.setAttribute('stroke', inHl ? '#ff5252' : '#ffe082');
     n.glr.style.display = map && (n.gs > 0.6 || (hl && hl.root === n)) ? '' : 'none';
-    n.lv.textContent = n.lvl > 1 ? 'Niv.' + n.lvl : '';
+    n.lv.style.display = n.lvl > 1 ? '' : 'none'; n.lvt.textContent = n.lvl;
     const cu = canUp(n);
     n.up.style.display = cu ? '' : 'none';
     if (cu) n.upc.textContent = fmt(cost(n)) + '🎁';
+    // pile de cadeaux qui attendent le Père Noël
+    if (isGift(n)) {
+      const k = Math.min(6, Math.floor(n.stock / S.fx.batch));
+      if (n.pk !== k) { n.pk = k; let ph = ''; for (let i = 0; i < k; i++) ph += goodIcon('cadeau', -18 - (i % 3) * 8, 16 - Math.floor(i / 3) * 8, 11); n.pile.innerHTML = ph; }
+    }
     if (map) {
       const [lab, st] = status(n, L);
-      n.lab.textContent = lab; n.lab.setAttribute('fill', LCOL[st] || '#fff');
-      const pr = isSink(n) || isDeco(n) ? 0 : st === 'full' ? 1 : n.crafting ? n.prog : 0;
-      n.ring.setAttribute('stroke-dasharray', `${pr * C} ${C}`); n.ring.setAttribute('stroke', COL[st] || '#69f0ae');
-      if (n.ef) { const e = n.wk; n.ef.setAttribute('width', 32 * e); n.ef.setAttribute('fill', e > 0.75 ? '#69f0ae' : e > 0.4 ? '#ffb74d' : '#ef5350'); n.eb.style.display = n.ef.style.display = ''; }
+      n.labg.style.display = lab ? '' : 'none';
+      if (lab) { n.lab.textContent = lab; n.lab.setAttribute('fill', LCOL[st] || '#fff'); n.labr.setAttribute('width', lab.length * 5.6 + 14); n.labr.setAttribute('x', -(lab.length * 5.6 + 14) / 2); }
+      const pr = isDeco(n) ? 0 : st === 'full' || st === 'wait' ? 1 : n.crafting ? n.prog : 0;
+      n.ring.setAttribute('stroke-dasharray', `${pr * C} ${C}`); n.ring.setAttribute('stroke', COL[st] || '#7bd389');
+      if (n.ef) { const e = n.wk; n.ef.setAttribute('width', 32 * e); n.ef.setAttribute('fill', e > 0.75 ? '#7bd389' : e > 0.4 ? '#ffb74d' : '#e85a5a'); n.eb.style.display = n.ef.style.display = ''; }
     } else {
-      n.lab.textContent = ''; n.ring.setAttribute('stroke-dasharray', '0 200');
+      n.labg.style.display = 'none'; n.ring.setAttribute('stroke-dasharray', `0 ${C}`);
       if (n.ef) n.eb.style.display = n.ef.style.display = 'none';
     }
   }
   $('trayTxt').style.display = slot || (S.drag && S.drag.inTray) ? 'none' : '';
-  S.hist = S.hist.filter((x) => S.gt - x[0] < 3);
+  S.hist = S.hist.filter((x) => S.gt - x[0] < 4);
   $('score').textContent = '⭐ ' + fmt(S.score);
-  const rateNow = S.hist.reduce((s, x) => s + x[1], 0) / 3;
-  if (S.gt > 3) S.peak = Math.max(S.peak, rateNow);
+  const rateNow = S.hist.reduce((s, x) => s + x[1], 0) / 4;
+  if (S.gt > 4) S.peak = Math.max(S.peak, rateNow);
   $('rate').textContent = '≈ +' + fmt(rateNow) + ' / s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
   $('wal').textContent = '🎁 ' + fmt(S.wallet);
   const m = Math.max(0, Math.ceil(S.time));
@@ -448,6 +654,10 @@ function render() {
   $('gcount').textContent = S.pending;
   $('glab').textContent = S.pending ? 'OUVRIR' : Math.floor(fr * 100) + ' %';
   $('tier').textContent = TIERS[S.tier].e + ' ' + TIERS[S.tier].n;
+  const su = $('santaUp'), maxed = S.santaLvl >= SANTA_MAXL;
+  su.classList.toggle('can', !maxed && S.wallet >= santaCost());
+  $('santaLvl').textContent = maxed ? 'max' : 'niv. ' + S.santaLvl;
+  $('santaCost').textContent = maxed ? `tour ${f1(lapTime())} s` : `⬆ ${fmt(santaCost())} 🎁`;
 }
 
 function frame(now) {
@@ -470,7 +680,7 @@ function finish(aborted) {
   const res = {
     score: Math.floor(S.score), delivered: [...S.delivered], bonuses: S.bon, aborted,
     gifts: S.gifts, peak: S.peak, ups: S.ups,
-    buildings: S.nodes.filter((n) => !n.inTray && !isSink(n) && !isDeco(n)).length,
+    buildings: S.nodes.filter((n) => !n.inTray && !isDeco(n)).length,
   };
   const cb = S.onEnd;
   clearTimeout(S.toastT);
@@ -479,22 +689,39 @@ function finish(aborted) {
 }
 
 let bound = false;
-export function startRun(bonusIds, onEnd) {
-  sv = $('sv'); Z = $('zones'); Lk = $('links'); It = $('items'); Nd = $('nodes'); Fx = $('fx');
-  Z.innerHTML = Lk.innerHTML = It.innerHTML = Nd.innerHTML = Fx.innerHTML = '';
+export async function startRun(bonusIds, onEnd) {
+  await assetsReady;
+  sv = $('sv'); Bg = $('bg'); Z = $('zones'); Lk = $('links'); It = $('items'); Nd = $('nodes'); Sl = $('sleighs'); Fx = $('fx');
+  Bg.innerHTML = Z.innerHTML = Lk.innerHTML = It.innerHTML = Nd.innerHTML = Sl.innerHTML = Fx.innerHTML = '';
   const fx = effects(bonusIds);
+  const map = makeMap(todaySeed());
   S = {
-    nodes: [], items: [], pops: [], hist: [], flow: new Map(), delivered: new Set(), gifts: 0, peak: 0, ups: 0,
+    map, nodes: [], items: [], pops: [], hist: [], flow: new Map(), delivered: new Set(), gifts: 0, peak: 0, ups: 0,
     score: 0, wallet: fx.cash, time: DURATION, gt: 0, chProg: 0, chIdx: 0, pending: 0,
     tier: fx.startTier, drag: null, moved: false, downP: null, tap: null, timeScale: 1, picking: false,
     hl: null, infoN: null, infoUntil: 0, infoTick: 0, fx, bon: bonusIds, hoCnt: 0, hoUntil: -1,
-    upHint: 0, glHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, raf: 0,
+    upHint: 0, glHint: 0, santaHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, raf: 0,
+    santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0,
   };
   if (!bound) { bindInput(); bound = true; }
-  add('santa', 150, 90); add('woodtoy', 215, 255); add('forest', 75, 345);
-  if (fx.tree) add('tree', 150, 220);
+  drawMap();
+  // départ : une forêt sur la parcelle de forêt la plus centrale, l'atelier au bord du ruban le plus proche
+  const fp = map.patches.filter((p) => p.kind === 'forest').sort((a, b) => Math.hypot(a.x - 150, a.y - 228) - Math.hypot(b.x - 150, b.y - 228))[0];
+  add('forest', fp.x, fp.y);
+  // l'atelier part sur le ruban, à bonne distance de la forêt (le joueur pourra les rapprocher)
+  const s0 = map.nearestRouteS(fp);
+  let best = null;
+  for (let k = 0; k < 40; k++) {
+    const q = map.at(s0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 12);
+    const d = Math.hypot(q.x - fp.x, q.y - fp.y);
+    if (d >= 85 && map.distToRiver(q) > 26 && q.y < MAXY - 10) { best = q; break; }
+  }
+  best = best || map.at(s0 + 80);
+  add('woodtoy', best.x, best.y);
+  if (fx.tree) { const tp = map.at(s0 + 60); add('tree', (tp.x + 150) / 2, (tp.y + 228) / 2); }
+  S.santas.push({ s: s0 + map.routeLen * 0.55, who: 'santa', face: 1 });
   $('actBon').innerHTML = bonusIds.map((id) => { const b = BONUSES.find((x) => x.id === id); return `<span title="${b.n}">${b.e}</span>`; }).join('');
   $('info').style.display = 'none'; $('pick').style.display = 'none';
-  toast('👆 Plus c’est proche, plus ça va vite : rapproche 🌲, 🪀 et 🎅 ! Touche un bâtiment pour voir sa fiche.');
+  toast('🛷 Le 🎅 ramasse les cadeaux des ateliers posés au bord du ruban rouge. Rapproche 🌲 et 🪀 !');
   S.raf = requestAnimationFrame(frame);
 }

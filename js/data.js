@@ -11,17 +11,15 @@ export const GOODS = {
 
 // kind : sink (reçoit les cadeaux), src (ressource), proc (transforme), gift (fabrique un cadeau), deco (effet de voisinage)
 export const TYPES = {
-  santa: { e: '🎅', nm: 'Père Noël', kind: 'sink', col: '#c62828', r: 'reçoit les 🎁', big: true },
-  mrs: { e: '🤶', nm: 'Mère Noël', kind: 'sink', col: '#ad1457', r: 'reçoit les 🎁', big: true },
-  tree: { e: '🎄', nm: 'Sapin central', kind: 'deco', col: '#1b5e20', r: '+30 % aux voisins' },
-  forest: { e: '🌲', nm: 'Forêt', kind: 'src', out: 'bois', cyc: 2, cost: 30, col: '#2e7d32', r: '→🪵' },
-  farm: { e: '🐑', nm: 'Bergerie', kind: 'src', out: 'laine', cyc: 2, cost: 30, col: '#2e7d32', r: '→🧶' },
-  mine: { e: '⛏️', nm: 'Mine', kind: 'src', out: 'minerai', cyc: 2, cost: 30, col: '#2e7d32', r: '→🪨' },
+  tree: { e: '🎄', nm: 'Sapin décoré', kind: 'deco', col: '#1b5e20', r: '+30 % aux voisins' },
+  forest: { e: '🌲', nm: 'Forêt', kind: 'src', terrain: 'forest', out: 'bois', cyc: 1.4, cost: 30, col: '#2e7d32', r: '→🪵' },
+  farm: { e: '🐑', nm: 'Bergerie', kind: 'src', terrain: 'pasture', out: 'laine', cyc: 1.4, cost: 30, col: '#2e7d32', r: '→🧶', quiet: true },
+  mine: { e: '⛏️', nm: 'Mine', kind: 'src', terrain: 'mountain', out: 'minerai', cyc: 1.4, cost: 30, col: '#2e7d32', r: '→🪨' },
   spin: { e: '🪡', nm: 'Filature', kind: 'proc', in: ['laine'], out: 'tissu', cyc: 1, cost: 80, col: '#3949ab', fragile: true, r: '🧶→🧣' },
   forge: { e: '🔥', nm: 'Forge', kind: 'proc', in: ['minerai'], out: 'pieces', cyc: 1, cost: 80, col: '#3949ab', heat: 60, r: '🪨→⚙️' },
   woodtoy: { e: '🪀', nm: 'Jouets en bois', kind: 'gift', in: ['bois'], out: 'cadeau', cyc: 1, val: 10, cost: 40, col: '#f9a825', r: '🪵→🎁10' },
   plush: { e: '🧸', nm: 'Peluches', kind: 'gift', in: ['tissu'], out: 'cadeau', cyc: 1, val: 40, cost: 160, col: '#f9a825', fragile: true, r: '🧣→🎁40' },
-  train: { e: '🚂', nm: 'Trains', kind: 'gift', in: ['bois', 'pieces'], out: 'cadeau', cyc: 1, val: 120, cost: 450, col: '#f9a825', r: '🪵+⚙️→🎁120' },
+  train: { e: '🚂', nm: 'Trains', kind: 'gift', in: ['bois', 'pieces'], out: 'cadeau', cyc: 1, val: 120, cost: 450, col: '#f9a825', r: '🪵+⚙️→🎁120', noisy: 70 },
   robot: { e: '🤖', nm: 'Robots', kind: 'gift', in: ['pieces', 'tissu'], out: 'cadeau', cyc: 1, val: 300, cost: 1200, col: '#f9a825', r: '⚙️+🧣→🎁300' },
 };
 
@@ -38,7 +36,7 @@ export const BONUSES = [
   { id: 'cash', e: '🎁', n: 'Hotte pleine', up: 'Commence avec 150 🎁 à dépenser', dn: '', p: 0 },
   { id: 'bask', e: '🧺', n: 'Grands paniers', up: 'Chaque porteur transporte 2 fois plus', dn: 'Porteurs 15 % plus lents', p: 40 },
   { id: 'bell', e: '🔔', n: 'Clochettes', up: '15 % de chance de produire en double', dn: '', p: 45 },
-  { id: 'rud', e: '🦌', n: 'Rudolph', up: 'Trajets vers 🎅 2× plus rapides', dn: 'Les autres trajets −10 %', p: 60 },
+  { id: 'rud', e: '🦌', n: 'Rudolph', up: 'Le traîneau du 🎅 va 1,5× plus vite', dn: 'Les lutins −10 %', p: 60 },
   { id: 'elf', e: '🧝', n: 'Lutin économe', up: 'Améliorations −30 %', dn: 'Niveau max : 4', p: 70 },
   { id: 'sled', e: '🛷', n: 'Départ en traîneau', up: 'Transport « Mini-traîneaux » dès le début', dn: 'Améliorations +30 %', p: 80 },
   { id: 'garden', e: '🌿', n: 'Jardin d’hiver', up: 'Bâtiments collés à un autre : +25 %', dn: 'Trajets longs −20 %', p: 80 },
@@ -56,7 +54,7 @@ export const COMBOS = [
   { n: 'Fabrique en gros', i: ['bask', 'lots'], d: 'les lots de 3 voyagent 2 par 2 : 6 objets par trajet !' },
   { n: 'La ruche', i: ['garden', 'tree'], d: 'un village compact autour du sapin' },
   { n: 'Casino du pôle Nord', i: ['bell', 'rainbow'], d: 'chaque double vaut ×3' },
-  { n: 'Express de Rudolph', i: ['rud', 'sled'], d: 'le 🎅 aspire les cadeaux' },
+  { n: 'Express de Rudolph', i: ['rud', 'sled'], d: 'le 🎅 et les lutins foncent' },
   { n: 'Atelier d’art', i: ['gold', 'elf'], d: 'des ateliers de luxe montés pas cher' },
   { n: 'Ville champignon', i: ['archi', 'cash'], d: 'beaucoup de bâtiments, très vite' },
   { n: 'Fanfare', i: ['ho', 'cad'], d: 'les ×2 s’enchaînent' },

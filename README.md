@@ -7,7 +7,9 @@ Petit jeu de Noël pour mobile (navigateur), parties de 90 secondes, pensé pour
 ## Principe
 
 - **Avant la partie**, choisis **3 bonus** dans ta collection : ils donnent le style de ton village (vitesse, chance, lots, voisinage…). Certaines associations forment des **combos** 🔗.
-- **Pendant la partie**, fais glisser les bâtiments : plus deux bâtiments liés sont **proches**, plus les lutins livrent vite. Les cadeaux arrivent au 🎅 et rapportent des ⭐.
+- **Pendant la partie**, fais glisser les boutons sur la **carte du jour** (la même pour toute la famille) : 🌲 se pose sur la forêt, 🐑 sur le pâturage, ⛏️ en montagne. Plus deux bâtiments liés sont **proches**, plus les lutins livrent vite ; traverser la rivière hors d'un pont 🌉 ralentit les trajets.
+- Le **🎅 fait sa tournée** sur le ruban rouge et ramasse les cadeaux des ateliers posés au bord. Accélère son traîneau avec le bouton 🦌.
+- Pendant que tu tiens un bâtiment, une bulle montre le **gain en ⭐/s** à l'endroit survolé.
 - **Double-tape** un bâtiment marqué d'une flèche ⬆ pour l'améliorer avec tes 🎁.
 - **Touche une fois** un bâtiment pour voir sa fiche : rendement, ce qui le limite (🔻 goulot, 🐢 trop loin, ⚡ à fond, 😴 en trop) et quoi faire.
 - Le **🔨 Chantier** se remplit à chaque cadeau livré et propose de nouveaux bâtiments, rangés dans la réserve en attendant que tu les poses.
@@ -25,5 +27,8 @@ python3 -m http.server 8000
 ```
 
 - `js/data.js` : bâtiments, bonus, combos, défis
+- `js/map.js` : génération de la carte du jour (`?seed=...` pour en forcer une)
 - `js/game.js` : simulation et rendu d'une partie
+- `assets/` : boutons, objets et tissus en SVG (aperçu : `assets/preview.html`)
+- `css/theme.css` : habillage « couture »
 - `js/main.js` : écrans de préparation, boutique et fin de partie
