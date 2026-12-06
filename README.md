@@ -6,7 +6,7 @@ Petit jeu de Noël pour mobile (navigateur), parties de 90 secondes, pensé pour
 
 ## Principe
 
-- **Objectif** : avoir un certain nombre de 🎁 **en poche** avant la fin des 90 s (nuit 1 : 3 000 🎁, puis 5 000, 8 000…). Chaque nuit réussie débloque la suivante ; le record est ton **temps** pour l'atteindre. Les améliorations se paient en 🎁 : il faut **investir** pour produire plus, puis économiser.
+- **Objectif** : avoir un certain nombre de 🎁 **en poche** avant la fin des 90 s (nuit 1 : 3 000 🎁, puis 6 000, 10 000, 16 000…). Chaque nuit réussie débloque la suivante ; le record est ton **temps** pour l'atteindre, avec 3 étoiles par nuit (⭐ réussie, ⭐⭐ en moins de 60 s, ⭐⭐⭐ en moins de 40 s). Les améliorations se paient en 🎁 : il faut **investir** pour produire plus, puis économiser.
 - **Avant la partie**, choisis **3 bonus** dans ta collection : ils donnent le style de ton village (vitesse, chance, lots, voisinage…). Certaines associations forment des **combos** 🔗.
 - **Pendant la partie**, fais glisser les boutons sur la **carte du jour** (la même pour toute la famille) : 🌲 se pose sur la forêt, 🐑 sur le pâturage, ⛏️ en montagne. Plus deux bâtiments liés sont **proches**, plus les lutins livrent vite ; traverser la rivière hors d'un pont 🌉 ralentit les trajets.
 - Le **🎅 fait sa tournée** sur le ruban rouge et s'arrête aux **maisons 🏠**. Chaque atelier de jouets s'installe dans une maison ; certaines **rêvent d'un jouet précis (×2)**. En tenant un atelier, chaque maison libre affiche ce qu'il y rapporterait (★ = la meilleure). Accélère le traîneau avec le bouton 🦌.

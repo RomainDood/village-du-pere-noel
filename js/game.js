@@ -1,6 +1,7 @@
 // Une partie : carte du jour, simulation (production, lutins, tournée du Père Noël, goulots) et rendu SVG.
 import { GOODS as G, TYPES as T, TIERS, BONUSES, TALENTS, SYNERGIES, SECRET } from './data.js';
 import { MAP, TERRAINS, makeMap, todaySeed } from './map.js';
+import { ding, chime, buy, unlock } from './sfx.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MINX = MAP.minX + 14, MAXX = MAP.maxX - 14, MINY = MAP.minY + 8, MAXY = MAP.maxY - 6, MAPH = 418, TRAYY = 446;
@@ -14,6 +15,9 @@ const STOP_PICK = 20; // le traîneau ramasse en passant devant la maison
 const WISH_MUL = 2; // une maison qui rêve de ce jouet le paie double
 const SANTA_SPEED = 62; // px/s au niveau 1
 const SANTA_MAXL = 6;
+const MIN_LAP = 2.5; // le traîneau ne fait jamais un tour en moins de 2,5 s
+// plafonds des multiplicateurs (talents + synergies) : la puissance grandit mais ne s'emballe pas
+const CAPS = { santa: 2, src: 2.5, trans: 2.5, val: 2, toy: 2.5, ch: 3 };
 const RIVER_MUL = 2.5; // trajet qui traverse la rivière hors d'un pont
 const COL = { ok: '#7bd389', starve: '#e85a5a', heat: '#ff8a50', jam: '#ffa726', idle: '#b0a99f', sur: '#9e9e9e', full: '#ffd54f', gl: '#ff3d57', far: '#e85a5a', wait: '#ffa726', noise: '#ff8a50' };
 const LCOL = { full: '#ffe082', sur: '#e0e0e0', jam: '#ffcc80', gl: '#ffb3b3', starve: '#ffb3b3', far: '#ffb3b3', wait: '#ffcc80', heat: '#ffccbc', noise: '#ffccbc' };
@@ -91,7 +95,7 @@ function calcTal(bump) {
   for (const c of SYNERGIES) { const m = Math.max(0, Math.min(L[c.a], L[c.b]) - 1); syn[c.id] = m; if (m) add[c.k] = (add[c.k] || 0) + c.per * m; }
   const secret = GIFTS.every((t) => L[t] >= SECRET.need);
   const mul = {};
-  for (const k of ['santa', 'src', 'trans', 'val', 'toy', 'ch']) mul[k] = (1 + (add[k] || 0)) * (secret && ['santa', 'src', 'val'].includes(k) ? 1.25 : 1);
+  for (const k of ['santa', 'src', 'trans', 'val', 'toy', 'ch']) mul[k] = Math.min(CAPS[k], (1 + (add[k] || 0)) * (secret && ['santa', 'src', 'val'].includes(k) ? 1.25 : 1));
   mul.cost = Math.max(0.4, 1 + (add.cost || 0));
   return { L, tal, syn, secret, mul };
 }
@@ -110,9 +114,9 @@ function refreshTal() {
   }
 }
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
-const cost = (n) => Math.round(n.T.cost * Math.pow(2, n.lvl - 1) * S.fx.costMul * TM('cost'));
+const cost = (n) => Math.round(n.T.cost * Math.pow(n.T.grow || 2, n.lvl - 1) * S.fx.costMul * TM('cost'));
 const canUp = (n) => !n.inTray && n.T.cost && n.lvl < S.fx.maxL && S.wallet >= cost(n);
-const santaSpeed = () => SANTA_SPEED * S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer * TM('santa');
+const santaSpeed = () => Math.min(S.map.routeLen / MIN_LAP, SANTA_SPEED * S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer * TM('santa'));
 const santaCost = () => Math.round(50 * Math.pow(1.9, S.santaLvl - 1) * S.fx.costMul * TM('cost'));
 const lapTime = () => S.map.routeLen / santaSpeed();
 function stopNear(p, self) {
@@ -307,7 +311,7 @@ function tryUp(n) {
   if (n.lvl >= S.fx.maxL) { pop(n, 'niveau max', '#ffd54f'); return; }
   const c = cost(n);
   if (S.wallet >= c) {
-    S.wallet -= c; n.lvl++; S.ups++;
+    S.wallet -= c; n.lvl++; S.ups++; buy();
     const tl = TALENTS[n.t];
     pop(n, 'Niv. ' + n.lvl + ' ⬆' + (tl ? `  ${tl.e} ${pct(calcTal().tal[n.t])}` : ''), '#a5d6a7');
     refreshTal();
@@ -319,8 +323,17 @@ function upSanta() {
   if (S.santaLvl >= SANTA_MAXL) { toast('🦌 Les rennes sont déjà au maximum !'); return; }
   const c = santaCost();
   if (S.wallet < c) { toast(`🦌 Il manque ${fmt(c - S.wallet)} 🎁 pour accélérer le traîneau`); return; }
-  S.wallet -= c; S.santaLvl++; S.ups++;
+  S.wallet -= c; S.santaLvl++; S.ups++; buy();
   toast(`🦌 Rennes niv. ${S.santaLvl} : le traîneau fait le tour en ${f1(lapTime())} s`);
+}
+function confetti(n) {
+  const host = $('scr-game'), cols = ['#e4b85e', '#c62828', '#2e7d32', '#fff8e7', '#f48fb1'];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('i'); c.className = 'confetti';
+    c.style.left = Math.random() * 100 + '%'; c.style.background = cols[i % cols.length];
+    c.style.animationDelay = Math.random() * 0.3 + 's'; c.style.setProperty('--dx', (Math.random() * 80 - 40) + 'px');
+    host.appendChild(c); setTimeout(() => c.remove(), 1800);
+  }
 }
 function toast(m) {
   const t = $('toast'); t.textContent = m; t.style.opacity = 1;
@@ -531,8 +544,8 @@ function sim(dt) {
       S.delivered.add(w.t); S.gifts += q; S.chProg += q * S.fx.chMul * TM('ch');
       S.items.push({ g: 'cadeau', a: { x: w.x, y: w.y }, b: sa, t: 0, dur: 0.35, q, fly: 1 });
       S.pops.push({ x: w.x, y: w.y - 30, txt: '+' + fmt(v) + (mul > 1 ? ' 💝×2' : ''), t0: S.gt, col: mul > 1 ? '#ff8fb1' : dbl && S.fx.rainbow ? '#f48fb1' : '#ffe082' });
-      sa.bump = S.gt;
-      if (S.fx.ho) { S.hoCnt += q; if (S.hoCnt >= 15) { S.hoCnt -= 15; S.hoUntil = S.gt + 3; toast('🎺 Ho ho ho ! Production ×2 pendant 3 s'); } }
+      sa.bump = S.gt; ding(mul > 1); S.bumpT = S.gt;
+      if (S.fx.ho) { S.hoCnt += q; if (S.hoCnt >= S.hoNeed) { S.hoCnt -= S.hoNeed; S.hoNeed += 10; S.hoUntil = S.gt + 3; if (!S.hoToast) { S.hoToast = 1; toast('🎺 Ho ho ho ! Production ×2 pendant 3 s (de plus en plus rare)'); } } }
     }
   }
   // les boutons se repoussent ; les ressources restent sur leur terrain, les ateliers dans leur maison
@@ -562,8 +575,10 @@ function sim(dt) {
   for (const n of L) n.gs = ema(n.gs, flag.has(n) ? 1 : 0, dt);
   if (!S.glHint && S.gt > 14 && L.some((n) => n.gs > 0.6)) { S.glHint = 1; toast('🔻 Un GOULOT freine ta chaîne : touche-le une fois pour savoir quoi faire'); }
   while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouveau bâtiment dispo : touche le Chantier en bas !'); }
-  if (!S.upHint && L.some(canUp)) { S.upHint = 1; toast('⬆ Double-tape un bouton avec la flèche verte pour l’améliorer avec tes 🎁'); }
-  if (!S.santaHint && S.wallet >= santaCost() && S.gt > 8) { S.santaHint = 1; toast('🦌 Accélère le traîneau avec le bouton en bas à gauche'); }
+  if (!S.upHint && (S.santaLvl >= 3 || S.gt > 20) && L.some(canUp)) { S.upHint = 1; toast('⬆ Double-tape un bouton avec la flèche verte pour l’améliorer avec tes 🎁'); }
+  if (!S.santaHint && S.wallet >= santaCost() && S.gt > 1.5) { S.santaHint = 1; toast('🦌 Le 🎅 ne passe pas assez souvent : accélère les rennes (bouton vert en bas à gauche) !'); }
+  // étapes de l'objectif : fête à 50 % et 80 %
+  for (const m of [0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : c'est le moment d'économiser !`); }
 }
 
 function status(n, L) {
@@ -771,6 +786,7 @@ function render() {
   $('score').innerHTML = '🎁 ' + fmt(S.wallet) + ` <small>/ ${fmt(S.goal)}</small>`;
   const gp = Math.min(1, S.wallet / S.goal);
   $('goalfill').style.width = gp * 100 + '%'; $('goalbar').className = gp > 0.8 ? 'near' : '';
+  $('score').style.transform = S.gt - S.bumpT < 0.15 ? 'scale(1.12)' : '';
   const rateNow = S.hist.reduce((s, x) => s + x[1], 0) / 4;
   if (S.gt > 4) S.peak = Math.max(S.peak, rateNow);
   $('rate').textContent = '≈ +' + fmt(rateNow) + ' 🎁/s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
@@ -820,6 +836,7 @@ function finish(aborted) {
 
 let bound = false;
 export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
+  unlock();
   await assetsReady;
   sv = $('sv'); Bg = $('bg'); Z = $('zones'); Lk = $('links'); It = $('items'); Nd = $('nodes'); Sl = $('sleighs'); Fx = $('fx');
   Bg.innerHTML = Z.innerHTML = Lk.innerHTML = It.innerHTML = Nd.innerHTML = Sl.innerHTML = Fx.innerHTML = '';
@@ -829,7 +846,7 @@ export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
     map, nodes: [], items: [], pops: [], hist: [], flow: new Map(), delivered: new Set(), gifts: 0, peak: 0, ups: 0,
     score: 0, wallet: fx.cash, time: DURATION, gt: 0, chProg: 0, chIdx: 0, pending: 0,
     tier: fx.startTier, drag: null, moved: false, downP: null, tap: null, timeScale: 1, picking: false,
-    hl: null, infoN: null, infoUntil: 0, infoTick: 0, fx, bon: bonusIds, hoCnt: 0, hoUntil: -1,
+    hl: null, infoN: null, infoUntil: 0, infoTick: 0, fx, bon: bonusIds, hoCnt: 0, hoNeed: 15, hoToast: 0, hoUntil: -1, miles: new Set(), bumpT: -1,
     upHint: 0, glHint: 0, santaHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, raf: 0,
     night, goal, win: false, bestWal: fx.cash, santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0, tal: null, syn: new Set(), synFlash: null, talSig: '', stops: map.stops.map((st) => ({ ...st, occ: null })), stopPrev: null,
   };

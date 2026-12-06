@@ -19,8 +19,8 @@ export const TYPES = {
   forge: { e: '🔥', nm: 'Forge', kind: 'proc', in: ['minerai'], out: 'pieces', cyc: 1, cost: 80, col: '#3949ab', heat: 60, r: '🪨→⚙️' },
   woodtoy: { e: '🪀', nm: 'Jouets en bois', kind: 'gift', in: ['bois'], out: 'cadeau', cyc: 1, val: 10, cost: 40, col: '#f9a825', r: '🪵→🎁10' },
   plush: { e: '🧸', nm: 'Peluches', kind: 'gift', in: ['tissu'], out: 'cadeau', cyc: 1, val: 40, cost: 160, col: '#f9a825', fragile: true, r: '🧣→🎁40' },
-  train: { e: '🚂', nm: 'Trains', kind: 'gift', in: ['bois', 'pieces'], out: 'cadeau', cyc: 1, val: 120, cost: 450, col: '#f9a825', r: '🪵+⚙️→🎁120', noisy: 70 },
-  robot: { e: '🤖', nm: 'Robots', kind: 'gift', in: ['pieces', 'tissu'], out: 'cadeau', cyc: 1, val: 300, cost: 1200, col: '#f9a825', r: '⚙️+🧣→🎁300' },
+  train: { e: '🚂', nm: 'Trains', kind: 'gift', in: ['bois', 'pieces'], out: 'cadeau', cyc: 1, val: 120, cost: 450, grow: 2.5, col: '#f9a825', r: '🪵+⚙️→🎁120', noisy: 70 },
+  robot: { e: '🤖', nm: 'Robots', kind: 'gift', in: ['pieces', 'tissu'], out: 'cadeau', cyc: 1, val: 300, cost: 1200, grow: 2.5, col: '#f9a825', r: '⚙️+🧣→🎁300' },
 };
 
 export const TIERS = [
@@ -62,7 +62,7 @@ export const COMBOS = [
 
 export const CHALLENGES = [
   { id: 'robot', e: '🤖', n: 'Livrer un robot', r: 15, ok: (res) => res.delivered.includes('robot'), hint: 'Prends l’Atelier Robots au 🔨 Chantier' },
-  { id: 'fast', e: '⚡', n: 'Objectif atteint en moins de 60 s', r: 15, ok: (res) => res.win && res.time <= 60, hint: 'Investis tôt tes 🎁 dans les ateliers, puis économise' },
+  { id: 'syn', e: '✨', n: 'Activer une synergie', r: 10, ok: (res) => res.syn && res.syn.length > 0, hint: 'Monte 2 ateliers de jouets au niveau 2' },
   { id: 'combo', e: '🔗', n: 'Jouer avec un combo', r: 10, ok: (res) => COMBOS.some((c) => c.i.every((x) => res.bonuses.includes(x))), hint: 'Associe 2 bonus compatibles avant la partie' },
 ];
 
@@ -89,5 +89,8 @@ export const SYNERGIES = [
 export const SECRET = { id: 'defile', n: 'Grand défilé de Noël', d: '🎅, ressources et cadeaux +25 %', need: 2 };
 
 // Objectif de chaque nuit : 🎁 à avoir en poche avant la fin du temps. Chaque victoire débloque la nuit suivante.
-const NIGHTS = [3000, 5000, 8000, 12000, 18000, 26000, 36000, 50000];
-export const nightGoal = (i) => (i < NIGHTS.length ? NIGHTS[i] : Math.round(NIGHTS[NIGHTS.length - 1] * Math.pow(1.4, i - NIGHTS.length + 1) / 1000) * 1000);
+// Calé par simulation : nuit 1 ≈ rennes seuls en ~70 s ; un joueur qui investit bien la finit en ~25-50 s.
+const NIGHTS = [3000, 6000, 10000, 16000, 25000, 40000, 60000, 90000];
+// Étoiles : ⭐ objectif atteint, ⭐⭐ en moins de STAR_T[0] s, ⭐⭐⭐ en moins de STAR_T[1] s.
+export const STAR_T = [60, 40];
+export const nightGoal = (i) => (i < NIGHTS.length ? NIGHTS[i] : Math.round(NIGHTS[NIGHTS.length - 1] * Math.pow(1.5, i - NIGHTS.length + 1) / 1000) * 1000);
