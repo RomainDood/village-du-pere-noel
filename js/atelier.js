@@ -25,7 +25,7 @@ const fmt = (v) => (v >= 1e4 ? (v / 1e3).toFixed(1).replace('.', ',') + ' k' : M
 const f1 = (v) => v.toFixed(1).replace('.', ',');
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
 // Un seul objectif : atteindre GOAL 🎁 le plus vite possible. Pas de limite de temps (sécurité à 20 min).
-export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || 100000;
+export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || 150000;
 const MAX_TIME = 20 * 60;
 const clock = (t) => { const m = Math.max(0, Math.floor(t)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
 export { clock };
@@ -45,7 +45,7 @@ const TAL_D = { trans: 'transformations plus rapides' };
 const SYN_KEY = 'village-pere-noel/syn-atelier/v1';
 const known = () => { try { return JSON.parse(localStorage.getItem(SYN_KEY)) || []; } catch (e) { return []; } };
 
-let S = null, CRNG = Math.random;
+let S = null, CRNG = null;
 
 function effects(b) {
   const h = (id) => b.includes(id);
@@ -125,7 +125,7 @@ function flows() {
 function estimate() {
   const F = flows(), lap = lapTime();
   let tot = 0;
-  for (const t of GIFTS) if (S.b[t]) tot += Math.min(F.out[t], (gcap(t) * S.santas) / lap) * giftVal(t);
+  for (const t of GIFTS) if (S.b[t]) tot += Math.min(F.out[t], (gcap(t) * S.santas) / lap) * giftVal(t) * (S.wish === t ? 2 : 1);
   return tot;
 }
 // gain (🎁/s) d'une modification, mesuré puis annulé
@@ -193,7 +193,8 @@ function drawCards() {
   const rest = L.filter((c) => !c.must);
   while (out.length < 3 && rest.length) {
     const tw = rest.reduce((s, c) => s + c.w, 0);
-    let r = CRNG() * tw, i = 0;
+    const R = rng('atelier-v1/ch' + (S.drawn = (S.drawn || 0) + 1)); // tirage n°k identique quel que soit le rythme
+    let r = R() * tw, i = 0;
     for (; i < rest.length - 1; i++) { r -= rest[i].w; if (r <= 0) break; }
     out.push(rest[i]); rest.splice(i, 1);
   }
@@ -251,7 +252,7 @@ function sim(dt) {
   // commande de la lettre au Père Noël : un jouet vaut ×2 pendant 15 s
   if (S.gt >= S.nextWish) {
     const opts = GIFTS.filter((t) => S.b[t]);
-    S.wish = opts[Math.floor(CRNG() * opts.length)]; S.wishUntil = S.gt + 15; S.nextWish = S.gt + 22;
+    S.wish = opts[Math.floor(S.wrng() * opts.length)]; S.wishUntil = S.gt + 15; S.nextWish = S.gt + 22;
   }
   if (S.gt > S.wishUntil) S.wish = null;
   while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouvelle carte au Chantier : touche le gros bouton en bas !'); }
@@ -367,8 +368,8 @@ function render(dt) {
   document.querySelectorAll('#road .sleigh').forEach((sl) => { const p = (S.phase + (+sl.dataset.k) / S.santas) % 1; sl.style.left = p * 100 + '%'; sl.style.transform = `translate(-50%, ${Math.sin(S.gt * 7 + +sl.dataset.k) * 2 - 2}px)`; });
   // talents
   const k = known(); let th = '';
-  for (const t of GIFTS) if (S.tal.L[t]) th += `<span class="tc">${T[t].e}${S.tal.L[t]} ${TALENTS[t].e} ${pct(S.tal.tal[t])}</span>`;
-  for (const c of SYNERGIES) { if (!S.tal.L[c.a] || !S.tal.L[c.b]) continue; const m = S.tal.syn[c.id]; th += m ? `<span class="tc syn">${T[c.a].e}${T[c.b].e} ${c.n} ${pct(c.per * m)}</span>` : `<span class="tc off">${T[c.a].e}${T[c.b].e} ${k.includes(c.id) ? c.n : '???'} → niv.2 chacun</span>`; }
+  for (const t of GIFTS) if (S.tal.L[t]) { const mx = S.tal.mul[TALENTS[t].k] >= CAPS[TALENTS[t].k]; th += `<span class="tc ${mx ? 'max' : ''}">${T[t].e}${S.tal.L[t]} ${TALENTS[t].e} ${mx ? 'max' : pct(S.tal.tal[t])}</span>`; }
+  for (const c of SYNERGIES) { if (!S.tal.L[c.a] || !S.tal.L[c.b]) continue; const m = S.tal.syn[c.id]; const mx = m && S.tal.mul[c.k] >= (CAPS[c.k] || 9); th += m ? `<span class="tc syn ${mx ? 'max' : ''}">${T[c.a].e}${T[c.b].e} ${c.n} ${mx ? 'max' : pct(c.per * m)}</span>` : `<span class="tc off">${T[c.a].e}${T[c.b].e} ${k.includes(c.id) ? c.n : '???'} → niv.2 chacun</span>`; }
   if (S.tal.secret) th += `<span class="tc syn">🎉 ${SECRET.n}</span>`;
   if ($('talents').dataset.h !== th) { $('talents').dataset.h = th; $('talents').innerHTML = th; }
   // HUD
@@ -416,15 +417,14 @@ function finish(aborted) {
 let bound = false;
 export async function startRun(onEnd, record = 0, goal = GOAL) {
   unlock();
-  CRNG = rng('atelier-v1'); // mêmes tirages pour tout le monde : les temps sont comparables
   const fx = effects([]);
   S = {
     fx, onEnd, record, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, gt: 0, running: true, win: false,
     santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
-    wish: null, wishUntil: 0, nextWish: 14, gainT: 0, gains: {}, santaGain: 0, threads: {}, dirty: true, last: performance.now(), toastT: 0, raf: 0,
+    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, dirty: true, last: performance.now(), toastT: 0, raf: 0,
   };
-  for (const t of ['forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: 0, dbl: 0 };
+  for (const t of ['forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
   refreshTalQuiet();
   if (!bound) {
     bound = true;

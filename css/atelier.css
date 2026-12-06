@@ -160,3 +160,4 @@
   .atl #talents { max-height: 24px; padding-top: 4px; }
 }
 .atl #toast { top: calc(env(safe-area-inset-top) + 112px) !important; }
+.tc.max { opacity: .55; text-decoration: line-through; text-decoration-thickness: 1px; }
