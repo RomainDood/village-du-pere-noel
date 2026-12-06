@@ -117,3 +117,17 @@
 .atl #letter { margin: 0 14px 4px; font-size: 11.5px; }
 .atl .hud { padding-top: 6px; }
 .atl #score { font-size: 19px; }
+/* accueil chrono */
+.home .h-hero { text-align: center; padding: 18px 16px 8px; }
+.home .h-santa { font-size: 64px; display: inline-block; animation: hop 1.2s ease-in-out infinite; }
+.home .h-goal { font-size: 22px; font-weight: 700; line-height: 1.25; margin-top: 4px; }
+.home .h-goal b { color: #ffd54f; font-size: 30px; }
+.home .h-rec { display: inline-block; margin-top: 12px; background: #fff2d6; color: #5a2a1e; border: 1.5px dashed #a93249; border-radius: 14px; padding: 6px 14px; font-size: 15px; box-shadow: 0 4px 0 #49362688; }
+.home .h-last { margin-top: 8px; font-size: 12px; opacity: .7; }
+.home .h-rules { margin: 10px 16px; display: flex; flex-direction: column; gap: 7px; font-size: 13.5px; line-height: 1.35; }
+.home .h-rules div { background: #ffffff12; border: 1.5px dashed #fff2d644; border-radius: 12px; padding: 7px 10px; }
+.home .go { margin-top: auto; font-size: 18px; }
+.atl .timer.late { background: #6d5d52 !important; }
+.goalTxt { font-size: 13px; color: #ffe9b0; line-height: 1.2; }
+.goalTxt small { font-size: 10px; opacity: .8; }
+#endTop .cr.me { color: #ffd54f; font-weight: 800; }

@@ -2,7 +2,7 @@
 // le 🎅 fait sa tournée sur un ruban et passe devant la maison de chaque ligne.
 // Mêmes règles d'économie que la carte : objectif de 🎁, améliorations payées en 🎁, Chantier, talents et synergies.
 import { TYPES as T, BONUSES, TALENTS, SYNERGIES, SECRET } from './data.js';
-import { rng, todaySeed } from './map.js';
+import { rng } from './map.js';
 import { ding, chime, buy, unlock } from './sfx.js';
 
 export const ATELIER = document.body.dataset.mode === 'atelier';
@@ -24,7 +24,11 @@ const $ = (id) => document.getElementById(id);
 const fmt = (v) => (v >= 1e4 ? (v / 1e3).toFixed(1).replace('.', ',') + ' k' : Math.floor(v).toLocaleString('fr-FR'));
 const f1 = (v) => v.toFixed(1).replace('.', ',');
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
-const DURATION = Number(new URLSearchParams(location.search).get('d')) || 90;
+// Un seul objectif : atteindre GOAL 🎁 le plus vite possible. Pas de limite de temps (sécurité à 20 min).
+export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || 100000;
+const MAX_TIME = 20 * 60;
+const clock = (t) => { const m = Math.max(0, Math.floor(t)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+export { clock };
 const CH = [6, 18, 36, 60, 95, 140, 200, 280, 380, 500, 650, 850];
 const chT = (i) => (i < CH.length ? CH[i] : CH[CH.length - 1] + 250 * (i - CH.length + 1));
 const LAP0 = 10, MIN_LAP = 3, SANTA_MAXL = 6;
@@ -254,7 +258,7 @@ function sim(dt) {
   while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouvelle carte au Chantier : touche le gros bouton en bas !'); }
   if (!S.santaHint && S.wallet >= santaCost() && S.gt > 1.5) { S.santaHint = 1; toast('🦌 Le 🎅 ne passe pas assez souvent : accélère les rennes (en bas à gauche) !'); }
   if (!S.upHint && S.gt > 12) { S.upHint = 1; toast('⬆ Touche un bouton pour l\'améliorer avec tes 🎁 (le gain s\'affiche dessus)'); }
-  for (const m of [0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : économise !`); }
+  for (const m of [0.25, 0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.25 ? `🧵 Un quart du chemin en ${clock(S.gt)} !` : m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : économise pour finir !`); }
 }
 function collect(t, i) {
   const n = S.b[t], q = Math.floor(n.stock);
@@ -371,8 +375,10 @@ function render(dt) {
   $('score').innerHTML = '🎁 ' + fmt(S.wallet) + ` <small>/ ${fmt(S.goal)}</small>`;
   const gp = Math.min(1, S.wallet / S.goal); $('goalfill').style.width = gp * 100 + '%'; $('goalbar').className = gp > 0.8 ? 'near' : '';
   $('rate').textContent = '≈ +' + fmt(rate) + ' 🎁/s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
-  $('wal').textContent = S.night < 0 ? '🎯 Défi du jour' : '🌙 Nuit ' + (S.night + 1);
-  const m = Math.max(0, Math.ceil(S.time)); $('timer').textContent = '⏱ ' + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+  $('wal').textContent = S.record ? '🏆 ' + clock(S.record) : '🏆 –';
+  $('timer').textContent = '⏱ ' + clock(S.gt);
+  $('timer').classList.toggle('late', !!S.record && S.gt > S.record);
+  $('goalTxt').innerHTML = `<b>${fmt(S.goal)}</b> 🎁<br><small>${Math.floor(gp * 100)} %</small>`;
   $('lap').textContent = `🛷 tour ${f1(lap)} s`;
   $('letter').innerHTML = S.wish ? `💌 Le Père Noël veut des <b>${T[S.wish].e} ${T[S.wish].nm}</b> : ×2 encore ${Math.ceil(S.wishUntil - S.gt)} s` : `💌 Prochaine lettre dans ${Math.max(0, Math.ceil(S.nextWish - S.gt))} s`;
   $('letter').classList.toggle('on', !!S.wish);
@@ -389,9 +395,9 @@ function frame(now) {
   if (!S) return;
   const raw = Math.min(0.05, (now - S.last) / 1000), dt = raw * S.timeScale; S.last = now;
   if (S.running) {
-    S.gt += dt; S.time -= dt; sim(dt);
+    S.gt += dt; sim(dt);
     if (S.wallet >= S.goal) { S.win = true; render(raw); finish(false); return; }
-    if (S.time <= 0) { finish(false); return; }
+    if (S.gt >= MAX_TIME) { finish(false); return; }
   }
   render(raw);
   S.raf = requestAnimationFrame(frame);
@@ -399,20 +405,19 @@ function frame(now) {
 function finish(aborted) {
   S.running = false; $('pick').style.display = 'none'; cancelAnimationFrame(S.raf);
   const res = {
-    score: Math.floor(S.score), win: !!S.win, time: S.gt, goal: S.goal, night: S.night, best: Math.floor(Math.min(S.bestWal, S.goal)),
-    delivered: [...S.delivered], bonuses: S.bon, aborted, gifts: S.gifts, peak: S.peak, ups: S.ups,
+    score: Math.floor(S.score), win: !!S.win, time: S.gt, goal: S.goal, best: Math.floor(Math.min(S.bestWal, S.goal)), aborted, gifts: S.gifts, peak: S.peak, ups: S.ups,
     buildings: Object.values(S.b).reduce((s, n) => s + n.cnt, 0), syn: [...S.syn].map((id) => (SYNERGIES.find((c) => c.id === id) || SECRET).n),
   };
   const cb = S.onEnd; clearTimeout(S.toastT); S = null; cb(res);
 }
 
 let bound = false;
-export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
+export async function startRun(onEnd, record = 0, goal = GOAL) {
   unlock();
-  CRNG = rng('cards-atelier-' + todaySeed());
-  const fx = effects(bonusIds);
+  CRNG = rng('atelier-v1'); // mêmes tirages pour tout le monde : les temps sont comparables
+  const fx = effects([]);
   S = {
-    fx, bon: bonusIds, onEnd, night, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, time: DURATION, gt: 0, running: true, win: false,
+    fx, onEnd, record, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, gt: 0, running: true, win: false,
     santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
     wish: null, wishUntil: 0, nextWish: 14, gainT: 0, gains: {}, santaGain: 0, threads: {}, dirty: true, last: performance.now(), toastT: 0, raf: 0,
@@ -423,10 +428,9 @@ export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
     bound = true;
     $('cbtn').addEventListener('click', openPick);
     $('santaUp').addEventListener('click', upSanta);
-    $('quit').addEventListener('click', () => { if (S && S.running && confirm('Abandonner la partie ? (pas de 🍪)')) finish(true); });
+    $('quit').addEventListener('click', () => { if (S && S.running && confirm('Abandonner la partie ?')) finish(true); });
   }
-  $('actBon').innerHTML = bonusIds.map((id) => { const b = BONUSES.find((x) => x.id === id); return `<span title="${b.n}">${b.e}</span>`; }).join('');
   $('pick').style.display = 'none';
-  toast(`🎯 Objectif : ${fmt(goal)} 🎁 ! Touche un bouton pour l'améliorer, le 🎅 ramasse en passant devant les maisons.`);
+  toast(`🎯 ${fmt(goal)} 🎁 le plus vite possible ! Touche un bouton pour l'améliorer.`);
   S.raf = requestAnimationFrame(frame);
 }

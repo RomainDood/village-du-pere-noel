@@ -16,29 +16,27 @@
 <body data-mode="atelier">
 <div id="app">
 
-  <section id="scr-prep" class="screen">
-    <div class="hd"><h1>🧵 Atelier du Père Noël</h1><span><span class="pill" id="cookies">🍪 0</span><span class="pill snd" id="snd">🔊</span></span></div>
-    <div class="sub" id="best"></div>
-    <div class="nights" id="nights"></div>
-    <h2>🎒 Choisis tes 3 bonus</h2>
-    <div class="slots" id="slots"></div>
-    <div class="syn" id="syn"></div>
-    <div class="lt">Ta collection (<b id="nOwn"></b>)</div>
-    <div class="list" id="own"></div>
-    <div class="row2"><div class="go brown" id="toShop">🧁 Boutique</div><div class="go" id="play">▶️ Lancer</div></div>
+  <section id="scr-home" class="screen home">
+    <div class="hd"><h1>🧵 Atelier du Père Noël</h1><span class="pill snd" id="snd">🔊</span></div>
+    <div class="h-hero">
+      <div class="h-santa">🎅</div>
+      <div class="h-goal">Fabrique <b id="hGoal"></b> 🎁<br>le plus vite possible !</div>
+      <div class="h-rec" id="hRec"></div>
+      <div class="h-last" id="hLast"></div>
+    </div>
+    <div class="h-rules">
+      <div>🧵 Chaque ligne fabrique un jouet. <b>Touche un bouton</b> pour l'améliorer avec tes 🎁 (★ = le meilleur achat).</div>
+      <div>🛷 Le 🎅 ramasse les cadeaux en passant devant les maisons : accélère ses <b>rennes</b> 🦌.</div>
+      <div>🔨 Le <b>Chantier</b> débloque de nouvelles lignes et des renforts.</div>
+      <div>💌 Une <b>lettre</b> rend parfois un jouet ×2 pendant 15 s.</div>
+    </div>
+    <div class="go" id="play">▶️ C'est parti !</div>
     <a class="other" href="./">🗺️ Version carte (avec placement)</a>
-    <div class="reset" id="reset">Effacer ma progression</div>
-  </section>
-
-  <section id="scr-shop" class="screen shop">
-    <div class="hd"><h1>🧁 Boutique du lutin</h1><span class="pill" id="cookies2">🍪 0</span></div>
-    <div class="sub">Les 🍪 se gagnent en finissant des tournées. Les bonus achetés rejoignent ta collection pour toujours.</div>
-    <div class="list" id="shop"></div>
-    <div class="go brown" id="backPrep">⬅️ Retour</div>
+    <div class="reset" id="reset">Effacer mon record</div>
   </section>
 
   <section id="scr-game" class="screen game atl">
-    <div class="hud"><span class="pill" id="lap">🛷</span><span class="pill wal" id="wal">🌙 Nuit 1</span><span class="pill timer" id="timer">⏱ 1:30</span><span class="pill quit" id="quit">✖</span></div>
+    <div class="hud"><span class="pill" id="lap">🛷</span><span class="pill wal" id="wal">🏆 –</span><span class="pill timer" id="timer">⏱ 0:00</span><span class="pill quit" id="quit">✖</span></div>
     <div id="score">🎁 0</div><div id="goalbar"><i id="goalfill"></i></div><div id="rate">&nbsp;</div>
     <div id="road"></div>
     <div id="letter"></div>
@@ -47,7 +45,7 @@
     <div class="bottom">
       <div class="side santaUp" id="santaUp"><div class="su-ic">🦌</div><div class="lbl">Rennes <b id="santaLvl">niv. 1</b></div><div class="su-cost" id="santaCost"></div></div>
       <div id="cbtn"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="42" fill="none" stroke="#fff2d6" stroke-opacity=".3" stroke-width="7" stroke-dasharray="3 4"/><circle id="gring" cx="46" cy="46" r="42" fill="none" stroke="#ff9800" stroke-width="7" stroke-linecap="round" transform="rotate(-90 46 46)" stroke-dasharray="0 264"/></svg><div id="gcore">🔨<small id="glab">0 %</small></div><div id="gcount">0</div></div>
-      <div class="side"><div class="lbl">Tes bonus</div><div id="actBon" class="actBon"></div></div>
+      <div class="side"><div class="lbl">Objectif</div><div class="goalTxt" id="goalTxt"></div></div>
     </div>
     <div id="toast"></div>
     <div class="ov" id="pick"><div class="ptitle">🔨 Chantier : choisis une carte</div><div id="cards"></div><div class="psub">⏳ Le temps est ralenti</div></div>
@@ -57,37 +55,20 @@
     <div class="e-scroll">
       <div class="e-hero">
         <div class="e-santa">🎅</div>
-        <div class="e-title" id="endTitle">Ho ho ho ! Fin de la tournée</div>
-        <div class="e-score"><span id="endIcon">🎁</span><b id="endScore">0</b></div>
-        <div class="e-stars" id="endStars"></div>
+        <div class="e-title" id="endTitle">Ho ho ho !</div>
+        <div class="e-score"><span>⏱</span><b id="endScore">0</b></div>
         <div class="e-rec" id="endRecord"></div>
-        <div class="e-bon"><small>Bonus joués</small><span id="endBon"></span></div>
       </div>
       <div class="stats" id="endStats"></div>
-
-      <div class="blk cook">
-        <div class="blk-h"><span>🍪 Biscuits gagnés</span><b class="e-tot" id="endTotal">+0</b></div>
-        <div id="endRows"></div>
-      </div>
-
-      <div class="blk">
-        <div class="blk-h"><span>🏅 Défis</span></div>
-        <div id="endChal"></div>
-      </div>
-
-      <div class="blk shopblk">
-        <div class="blk-h"><span>🧁 Boutique</span><span class="e-ck" id="endCookies"></span></div>
-        <div id="endShopList"></div>
-        <div class="e-link" id="endShop">Voir toute la boutique ›</div>
-      </div>
+      <div class="blk"><div class="blk-h"><span>🏆 Tes meilleurs temps</span></div><div id="endTop"></div></div>
     </div>
     <div class="e-actions">
-      <div class="go" id="endAgain">🔁 Rejouer avec les mêmes bonus</div>
-      <div class="go ghost" id="endPrep">🎒 Changer de bonus</div>
+      <div class="go" id="endAgain">🔁 Rejouer</div>
+      <div class="go ghost" id="endHome">🏠 Accueil</div>
     </div>
   </section>
 
 </div>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="js/atelier-main.js"></script>
 </body>
 </html>
