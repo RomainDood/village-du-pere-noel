@@ -154,7 +154,7 @@ function upSanta() {
 }
 function toast(m) {
   const t = $('toast'); t.textContent = m; t.style.opacity = 1;
-  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 3200);
+  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 2200);
 }
 function popAt(el, txt, kind) {
   if (!el) return;
@@ -252,7 +252,6 @@ function sim(dt) {
   if (S.gt >= S.nextWish) {
     const opts = GIFTS.filter((t) => S.b[t]);
     S.wish = opts[Math.floor(CRNG() * opts.length)]; S.wishUntil = S.gt + 15; S.nextWish = S.gt + 22;
-    toast(`💌 Lettre au Père Noël : ${T[S.wish].e} ${T[S.wish].nm} valent ×2 pendant 15 s !`);
   }
   if (S.gt > S.wishUntil) S.wish = null;
   while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouvelle carte au Chantier : touche le gros bouton en bas !'); }
@@ -271,7 +270,7 @@ function collect(t, i) {
   if (S.fx.ho) { S.hoCnt += q; if (S.hoCnt >= S.hoNeed) { S.hoCnt -= S.hoNeed; S.hoNeed += 10; S.hoUntil = S.gt + 3; } }
   ding(wish > 1);
   const h = document.querySelectorAll('#road .house')[i];
-  if (h) { popAt(h, '+' + fmt(v) + (wish > 1 ? ' 💌' : ''), wish > 1 ? 'wish' : 'gift'); h.classList.remove('hit'); void h.offsetWidth; h.classList.add('hit'); }
+  if (h) { popAt(h, '+' + fmt(v) + (wish > 1 ? ' 💌' : ''), (wish > 1 ? 'wish' : 'gift') + ' short'); h.classList.remove('hit'); void h.offsetWidth; h.classList.add('hit'); }
   $('score').classList.remove('bump'); void $('score').offsetWidth; $('score').classList.add('bump');
 }
 
@@ -295,8 +294,10 @@ function build() {
   box.querySelectorAll('.bn').forEach((b) => { b.onclick = () => tryUp(b.dataset.t); });
   S.threads = {};
 }
+const SMALL = window.innerHeight < 760;
 const GOOD_OF = { forest: 'bois', farm: 'laine', mine: 'minerai', spin: 'tissu', forge: 'pieces', woodtoy: 'cadeau', plush: 'cadeau', train: 'cadeau', robot: 'cadeau' };
 function spawn(th, g, dur) {
+  if (th.childElementCount >= 3) return;
   const i = document.createElement('img'); i.className = 'gd'; i.src = `assets/g/${g}.svg`; i.style.animationDuration = dur + 's';
   th.appendChild(i); setTimeout(() => i.remove(), dur * 1000 + 50);
 }
@@ -334,10 +335,11 @@ function render(dt) {
     b.querySelector('.cnt').textContent = n.cnt > 1 ? '×' + n.cnt : '';
     const g = S.gains && S.gains[t], c = n.lvl < S.fx.maxL ? cost(n) : null, can = c != null && S.wallet >= c;
     const up = b.querySelector('.upb');
-    up.innerHTML = c == null ? 'max' : `⬆ ${fmt(c)}🎁${g != null ? `<small>${g > 0.5 ? '+' + fmt(g) : '±0'}/s</small>` : ''}`;
+    up.innerHTML = c == null ? 'max' : `⬆ ${fmt(c)}🎁${g > 0.5 ? `<small>+${fmt(g)}/s</small>` : ''}`;
     b.classList.toggle('can', can && g > 0.5); b.classList.toggle('best', t === bestT);
-    const st = lim[t] === 'wait' ? '📦 attend 🎅' : lim[t] === 'gl' ? '🔻 freine' : k === 'src' && F.used[t] < 0.6 ? '😴 en trop' : k !== 'src' && F.out[t] < F.cap[t] * 0.5 ? 'manque ' + GE[T[t].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a))] : '';
-    b.querySelector('.st').textContent = st; b.classList.toggle('warn', !!st);
+    const st = lim[t] === 'wait' ? ['📦', 'attend le 🎅'] : lim[t] === 'gl' ? ['🔻', 'freine la ligne'] : k === 'src' && F.used[t] < 0.6 ? ['😴', 'produit en trop'] : k !== 'src' && F.out[t] < F.cap[t] * 0.5 ? ['⚠️' + GE[T[t].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a))], 'manque'] : null;
+    const stEl = b.querySelector('.st');
+    stEl.textContent = st ? (SMALL ? st[0] : st[0] + ' ' + st[1]) : ''; b.title = st ? st[1] : ''; b.classList.toggle('warn', !!st);
   });
   // fils : débit animé
   document.querySelectorAll('.th').forEach((th) => {
@@ -365,7 +367,7 @@ function render(dt) {
   document.querySelectorAll('#road .sleigh').forEach((sl) => { const p = (S.phase + (+sl.dataset.k) / S.santas) % 1; sl.style.left = p * 100 + '%'; sl.style.transform = `translate(-50%, ${Math.sin(S.gt * 7 + +sl.dataset.k) * 2 - 2}px)`; });
   // talents
   const k = known(); let th = '';
-  for (const t of GIFTS) if (S.tal.L[t]) th += `<span class="tc">${T[t].e}${S.tal.L[t]} ${TALENTS[t].e} ${pct(S.tal.tal[t])}<small>${TAL_D[TALENTS[t].k] || TALENTS[t].d}</small></span>`;
+  for (const t of GIFTS) if (S.tal.L[t]) th += `<span class="tc">${T[t].e}${S.tal.L[t]} ${TALENTS[t].e} ${pct(S.tal.tal[t])}</span>`;
   for (const c of SYNERGIES) { if (!S.tal.L[c.a] || !S.tal.L[c.b]) continue; const m = S.tal.syn[c.id]; th += m ? `<span class="tc syn">${T[c.a].e}${T[c.b].e} ${c.n} ${pct(c.per * m)}</span>` : `<span class="tc off">${T[c.a].e}${T[c.b].e} ${k.includes(c.id) ? c.n : '???'} → niv.2 chacun</span>`; }
   if (S.tal.secret) th += `<span class="tc syn">🎉 ${SECRET.n}</span>`;
   if ($('talents').dataset.h !== th) { $('talents').dataset.h = th; $('talents').innerHTML = th; }
@@ -378,7 +380,7 @@ function render(dt) {
   $('wal').textContent = S.record ? '🏆 ' + clock(S.record) : '🏆 –';
   $('timer').textContent = '⏱ ' + clock(S.gt);
   $('timer').classList.toggle('late', !!S.record && S.gt > S.record);
-  $('goalTxt').innerHTML = `<b>${fmt(S.goal)}</b> 🎁<br><small>${Math.floor(gp * 100)} %</small>`;
+  $('goalTxt').innerHTML = `✨ <b>${S.syn.size}</b> / ${SYNERGIES.length + 1}<br><small>synergies</small>`;
   $('lap').textContent = `🛷 tour ${f1(lap)} s`;
   $('letter').innerHTML = S.wish ? `💌 Le Père Noël veut des <b>${T[S.wish].e} ${T[S.wish].nm}</b> : ×2 encore ${Math.ceil(S.wishUntil - S.gt)} s` : `💌 Prochaine lettre dans ${Math.max(0, Math.ceil(S.nextWish - S.gt))} s`;
   $('letter').classList.toggle('on', !!S.wish);
