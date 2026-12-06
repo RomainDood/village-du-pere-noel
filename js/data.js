@@ -42,7 +42,7 @@ export const BONUSES = [
   { id: 'garden', e: '🌿', n: 'Jardin d’hiver', up: 'Bâtiments collés à un autre : +25 %', dn: 'Trajets longs −20 %', p: 80 },
   { id: 'lots', e: '📦', n: 'Usine à lots', up: 'Tout se produit et voyage par 3', dn: '2× plus lent (+50 % net)', p: 90 },
   { id: 'tree', e: '🎄', n: 'Sapin central', up: 'Un 🎄 offert : +30 % à ses voisins', dn: 'Il prend de la place', p: 90 },
-  { id: 'gold', e: '✨', n: 'Papier doré', up: 'Cadeaux de 40 ⭐ ou plus : ×1,5', dn: '🪀 ne vaut plus que 5', p: 100 },
+  { id: 'gold', e: '✨', n: 'Papier doré', up: 'Cadeaux de 40 🎁 ou plus : ×1,5', dn: '🪀 ne vaut plus que 5', p: 100 },
   { id: 'ho', e: '🎺', n: 'Ho ho ho !', up: 'Tous les 15 cadeaux : production ×2 pendant 3 s', dn: '', p: 110 },
   { id: 'rainbow', e: '🌈', n: 'Arc-en-ciel', up: 'Les cadeaux doublés valent ×3', dn: 'Inutile sans chance 🍀', p: 120 },
   { id: 'archi', e: '🏗️', n: 'Architecte', up: '🔨 Chantier 2× plus rapide', dn: 'Améliorations max niv. 3', p: 120 },
@@ -62,7 +62,7 @@ export const COMBOS = [
 
 export const CHALLENGES = [
   { id: 'robot', e: '🤖', n: 'Livrer un robot', r: 15, ok: (res) => res.delivered.includes('robot'), hint: 'Prends l’Atelier Robots au 🔨 Chantier' },
-  { id: 'score5k', e: '⭐', n: 'Atteindre 5 000 ⭐', r: 15, ok: (res) => res.score >= 5000, prog: (res) => [res.score, 5000] },
+  { id: 'fast', e: '⚡', n: 'Objectif atteint en moins de 60 s', r: 15, ok: (res) => res.win && res.time <= 60, hint: 'Investis tôt tes 🎁 dans les ateliers, puis économise' },
   { id: 'combo', e: '🔗', n: 'Jouer avec un combo', r: 10, ok: (res) => COMBOS.some((c) => c.i.every((x) => res.bonuses.includes(x))), hint: 'Associe 2 bonus compatibles avant la partie' },
 ];
 
@@ -87,3 +87,7 @@ export const SYNERGIES = [
 ];
 // Combinaison secrète : les 4 ateliers au moins au niveau 2.
 export const SECRET = { id: 'defile', n: 'Grand défilé de Noël', d: '🎅, ressources et cadeaux +25 %', need: 2 };
+
+// Objectif de chaque nuit : 🎁 à avoir en poche avant la fin du temps. Chaque victoire débloque la nuit suivante.
+const NIGHTS = [3000, 5000, 8000, 12000, 18000, 26000, 36000, 50000];
+export const nightGoal = (i) => (i < NIGHTS.length ? NIGHTS[i] : Math.round(NIGHTS[NIGHTS.length - 1] * Math.pow(1.4, i - NIGHTS.length + 1) / 1000) * 1000);

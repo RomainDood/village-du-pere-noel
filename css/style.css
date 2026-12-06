@@ -150,3 +150,8 @@ h2 { margin: 8px 14px 6px; font-size: 15px; }
 #info .tal { margin-top: 6px; padding: 6px 8px; border: 1.5px dashed #c9a46a; border-radius: 10px; background: #fff7e0; font-size: 12.5px; line-height: 1.45; }
 #endStats .st.syn { grid-column: 1 / -1; }
 #endStats .st.syn b { font-size: 14px; }
+
+#score small { font-size: .55em; opacity: .75; }
+#goalbar { width: 62%; max-width: 260px; height: 9px; margin: 2px auto 0; border-radius: 6px; background: #0006; border: 1.5px dashed #fff8e780; overflow: hidden; }
+#goalbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #e4b85e, #ffd54f); border-radius: 6px; transition: width .2s; }
+#goalbar.near i { background: linear-gradient(90deg, #7bd389, #c8e6c9); }

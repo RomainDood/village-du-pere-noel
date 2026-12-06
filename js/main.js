@@ -1,5 +1,5 @@
 // Écrans hors partie : préparation (3 bonus), boutique, fin de partie. Sauvegarde locale.
-import { BONUSES, STARTER, COMBOS, CHALLENGES } from './data.js';
+import { BONUSES, STARTER, COMBOS, CHALLENGES, nightGoal } from './data.js';
 import { startRun, fmt } from './game.js';
 
 const KEY = 'village-pere-noel/meta/v1';
@@ -9,9 +9,9 @@ const B = (id) => BONUSES.find((b) => b.id === id);
 function load() {
   try {
     const m = JSON.parse(localStorage.getItem(KEY));
-    if (m && Array.isArray(m.owned)) return m;
+    if (m && Array.isArray(m.owned)) { m.night = m.night || 0; m.times = m.times || {}; return m; }
   } catch (e) { /* sauvegarde illisible : on repart de zéro */ }
-  return { cookies: 0, owned: [...STARTER], picked: [...STARTER], best: 0, runs: 0 };
+  return { cookies: 0, owned: [...STARTER], picked: [...STARTER], best: 0, runs: 0, night: 0, times: {} };
 }
 const meta = load();
 const save = () => localStorage.setItem(KEY, JSON.stringify(meta));
@@ -26,7 +26,8 @@ const desc = (b) => `<span class="upd">▲ ${b.up}</span>${b.dn ? `<br><span cla
 function drawPrep() {
   meta.picked = meta.picked.filter((id) => meta.owned.includes(id)).slice(0, 3);
   $('cookies').textContent = '🍪 ' + meta.cookies;
-  $('best').textContent = meta.best ? '🏆 Record : ⭐ ' + fmt(meta.best) : '🏆 Pas encore de record';
+  const rt = meta.times[meta.night];
+  $('best').innerHTML = `🌙 Nuit ${meta.night + 1} · objectif <b>${fmt(nightGoal(meta.night))} 🎁</b>` + (meta.night ? ` <small>· ${meta.night} nuit${meta.night > 1 ? 's' : ''} réussie${meta.night > 1 ? 's' : ''}</small>` : '') + (rt ? ` · record ⏱ ${Math.ceil(rt)} s` : '');
   $('slots').innerHTML = [0, 1, 2].map((i) => {
     const b = meta.picked[i] && B(meta.picked[i]);
     return `<div class="slot ${b ? 'f' : ''}" data-i="${i}">${b ? b.e + '<small>' + b.n + '</small>' : '+'}</div>`;
@@ -80,7 +81,9 @@ function drawShop() {
 function play() {
   if (meta.picked.length !== 3) return;
   show('scr-game');
-  startRun([...meta.picked], onEnd);
+  // ?goal=300 dans l'URL force l'objectif (pratique pour tester)
+  const g = Number(new URLSearchParams(location.search).get('goal')) || nightGoal(meta.night);
+  startRun([...meta.picked], onEnd, meta.night, g);
 }
 function countUp(el, to, ms) {
   const t0 = performance.now();
@@ -120,24 +123,35 @@ function drawEndShop() {
 
 function onEnd(res) {
   if (res.aborted) { drawPrep(); show('scr-prep'); return; }
-  const prevBest = meta.best;
-  const record = res.score > prevBest;
-  const rows = [['🏁 Tournée terminée', 10], [`⭐ Score <small>(1 🍪 / 200 ⭐)</small>`, Math.floor(res.score / 200)]];
-  if (record) rows.push(['🏆 Nouveau record', 10]);
+  const key = res.night, prevT = meta.times[key];
+  const record = res.win && (!prevT || res.time < prevT);
+  const left = Math.max(0, 90 - res.time);
+  const rows = [['🏁 Tournée terminée', 10]];
+  if (res.win) {
+    rows.push([`🎯 Objectif de la nuit ${res.night + 1} atteint`, 20]);
+    rows.push([`⏱ Temps d'avance <small>(1 🍪 / 3 s)</small>`, Math.floor(left / 3)]);
+    if (record && prevT) rows.push(['🏆 Nouveau record de temps', 10]);
+  } else rows.push([`🎁 Progression <small>(${Math.floor((res.best / res.goal) * 100)} %)</small>`, Math.floor((res.best / res.goal) * 15)]);
   for (const c of CHALLENGES) if (c.ok(res)) rows.push([`🏅 ${c.n}`, c.r]);
   const total = rows.reduce((s, r) => s + r[1], 0);
-  meta.cookies += total; meta.runs++; if (record) meta.best = res.score; save();
+  meta.cookies += total; meta.runs++;
+  if (record) meta.times[key] = res.time;
+  if (res.win && meta.night === res.night) meta.night++;
+  save();
 
-  countUp($('endScore'), res.score, 1200);
+  $('endTitle').textContent = res.win ? `🎉 Nuit ${res.night + 1} réussie !` : '⏰ Le temps est écoulé…';
+  $('endIcon').textContent = res.win ? '⏱' : '🎁';
+  if (res.win) $('endScore').textContent = Math.ceil(res.time) + ' s';
+  else countUp($('endScore'), res.best, 1000);
   $('endBon').innerHTML = res.bonuses.map((x) => `<span title="${B(x).n}">${B(x).e}</span>`).join('');
   $('endRecord').className = 'e-rec' + (record ? ' new' : '');
-  $('endRecord').innerHTML = record
-    ? `🏆 Nouveau record !${prevBest ? ` <small>(avant : ${fmt(prevBest)})</small>` : ''}`
-    : `Record : ⭐ ${fmt(prevBest)} <small>· il manquait ${fmt(prevBest - res.score)}</small>`;
+  $('endRecord').innerHTML = res.win
+    ? (record ? `🏆 Record de la nuit !${prevT ? ` <small>(avant : ${Math.ceil(prevT)} s)</small>` : ''}` : `Record : ⏱ ${Math.ceil(prevT)} s`) + `<br><small>Prochaine nuit : objectif ${fmt(nightGoal(meta.night))} 🎁</small>`
+    : `Objectif : ${fmt(res.goal)} 🎁 · il manquait <b>${fmt(res.goal - res.best)} 🎁</b>`;
 
   $('endStats').innerHTML = [
     ['🎁', fmt(res.gifts), 'cadeaux livrés'],
-    ['🔥', fmt(res.peak), '⭐/s au max'],
+    ['🔥', fmt(res.peak), '🎁/s au max'],
     ['🏭', res.buildings, 'bâtiments'],
     ['⬆', res.ups, 'améliorations'],
   ].map(([e, v, l]) => `<div class="st"><span>${e}</span><b>${v}</b><small>${l}</small></div>`).join('')
@@ -155,6 +169,7 @@ function onEnd(res) {
   }).join('');
 
   drawEndShop();
+  $('endAgain').textContent = res.win ? `▶️ Nuit ${meta.night + 1}` : '🔁 Réessayer';
   $('scr-end').scrollTop = 0;
   show('scr-end');
 }

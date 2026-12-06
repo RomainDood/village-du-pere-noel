@@ -291,7 +291,7 @@ function bindInput() {
     }
     if (n.inTray) n.inTray = false;
     const gain = estimate(new Map()) - S.base;
-    if (Math.abs(gain) >= 0.5) pop(n, (gain > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(gain)) + ' ⭐/s', gain > 0 ? '#c8e6c9' : '#ffcdd2');
+    if (Math.abs(gain) >= 0.5) pop(n, (gain > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(gain)) + ' 🎁/s', gain > 0 ? '#c8e6c9' : '#ffcdd2');
   };
   sv.addEventListener('pointerup', up);
   sv.addEventListener('pointercancel', up);
@@ -527,7 +527,7 @@ function sim(dt) {
       const q = Math.floor(w.stock), dbl = Math.min(w.dbl, q), mul = wishMul(w, w.stop);
       w.stock -= q; w.dbl -= dbl;
       const v = (giftVal(w) * q + (S.fx.rainbow ? giftVal(w) * dbl * 2 : 0)) * mul;
-      S.score += v; S.wallet += v; S.hist.push([S.gt, v]);
+      S.score += v; S.wallet += v; S.hist.push([S.gt, v]); S.bestWal = Math.max(S.bestWal, S.wallet);
       S.delivered.add(w.t); S.gifts += q; S.chProg += q * S.fx.chMul * TM('ch');
       S.items.push({ g: 'cadeau', a: { x: w.x, y: w.y }, b: sa, t: 0, dur: 0.35, q, fly: 1 });
       S.pops.push({ x: w.x, y: w.y - 30, txt: '+' + fmt(v) + (mul > 1 ? ' 💝×2' : ''), t0: S.gt, col: mul > 1 ? '#ff8fb1' : dbl && S.fx.rainbow ? '#f48fb1' : '#ffe082' });
@@ -717,7 +717,7 @@ function render() {
       }
       const d = S.preview || 0;
       if (Math.abs(d) < 0.5) { txt = '= pareil'; col = '#6d6d6d'; }
-      else { txt = (d > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(d)) + ' ⭐/s'; col = d > 0 ? '#2e7d32' : '#c62828'; }
+      else { txt = (d > 0 ? '▲ +' : '▼ −') + fmt(Math.abs(d)) + ' 🎁/s'; col = d > 0 ? '#2e7d32' : '#c62828'; }
     }
     const w = Math.max(70, txt.length * 6.4 + 18), x = Math.max(w / 2 + 4, Math.min(300 - w / 2 - 4, focus.x)), y = Math.max(14, focus.y - 66);
     h += `<g transform="translate(${x} ${y})"><rect x="${-w / 2}" y="-12" width="${w}" height="24" rx="12" fill="${col}" stroke="#fff8e7" stroke-width="1.6"/><rect x="${-w / 2 + 3}" y="-9" width="${w - 6}" height="18" rx="9" fill="none" stroke="#fff8e7" stroke-width=".8" stroke-dasharray="3 2" opacity=".8"/><text text-anchor="middle" dominant-baseline="central" font-size="11.5" font-weight="900" fill="#fff">${txt}</text></g>`;
@@ -768,11 +768,13 @@ function render() {
   }
   $('trayTxt').style.display = slot || (S.drag && S.drag.inTray) ? 'none' : '';
   S.hist = S.hist.filter((x) => S.gt - x[0] < 4);
-  $('score').textContent = '⭐ ' + fmt(S.score);
+  $('score').innerHTML = '🎁 ' + fmt(S.wallet) + ` <small>/ ${fmt(S.goal)}</small>`;
+  const gp = Math.min(1, S.wallet / S.goal);
+  $('goalfill').style.width = gp * 100 + '%'; $('goalbar').className = gp > 0.8 ? 'near' : '';
   const rateNow = S.hist.reduce((s, x) => s + x[1], 0) / 4;
   if (S.gt > 4) S.peak = Math.max(S.peak, rateNow);
-  $('rate').textContent = '≈ +' + fmt(rateNow) + ' / s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
-  $('wal').textContent = '🎁 ' + fmt(S.wallet);
+  $('rate').textContent = '≈ +' + fmt(rateNow) + ' 🎁/s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
+  $('wal').textContent = '🌙 Nuit ' + (S.night + 1);
   const m = Math.max(0, Math.ceil(S.time));
   $('timer').textContent = '⏱ ' + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
   const prev = S.chIdx ? chT(S.chIdx - 1) : 0, nx = chT(S.chIdx), fr = Math.min(1, (S.chProg - prev) / (nx - prev));
@@ -793,6 +795,7 @@ function frame(now) {
   S.last = now;
   if (S.running) {
     S.gt += dt; S.time -= dt; sim(dt);
+    if (S.wallet >= S.goal) { S.win = true; render(); finish(false); return; }
     if (S.time <= 0) { finish(false); return; }
   }
   if (S.infoN && now - S.infoTick > 250) { S.infoTick = now; renderInfo(); }
@@ -805,7 +808,7 @@ function finish(aborted) {
   hideInfo(); $('pick').style.display = 'none';
   cancelAnimationFrame(S.raf);
   const res = {
-    score: Math.floor(S.score), delivered: [...S.delivered], bonuses: S.bon, aborted,
+    score: Math.floor(S.score), win: !!S.win, time: S.gt, goal: S.goal, night: S.night, best: Math.floor(Math.min(S.bestWal, S.goal)), delivered: [...S.delivered], bonuses: S.bon, aborted,
     gifts: S.gifts, peak: S.peak, ups: S.ups, syn: [...S.syn].map((id) => (SYNERGIES.find((c) => c.id === id) || SECRET).n),
     buildings: S.nodes.filter((n) => !n.inTray && !isDeco(n)).length,
   };
@@ -816,7 +819,7 @@ function finish(aborted) {
 }
 
 let bound = false;
-export async function startRun(bonusIds, onEnd) {
+export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
   await assetsReady;
   sv = $('sv'); Bg = $('bg'); Z = $('zones'); Lk = $('links'); It = $('items'); Nd = $('nodes'); Sl = $('sleighs'); Fx = $('fx');
   Bg.innerHTML = Z.innerHTML = Lk.innerHTML = It.innerHTML = Nd.innerHTML = Sl.innerHTML = Fx.innerHTML = '';
@@ -828,7 +831,7 @@ export async function startRun(bonusIds, onEnd) {
     tier: fx.startTier, drag: null, moved: false, downP: null, tap: null, timeScale: 1, picking: false,
     hl: null, infoN: null, infoUntil: 0, infoTick: 0, fx, bon: bonusIds, hoCnt: 0, hoUntil: -1,
     upHint: 0, glHint: 0, santaHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, raf: 0,
-    santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0, tal: null, syn: new Set(), synFlash: null, talSig: '', stops: map.stops.map((st) => ({ ...st, occ: null })), stopPrev: null,
+    night, goal, win: false, bestWal: fx.cash, santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0, tal: null, syn: new Set(), synFlash: null, talSig: '', stops: map.stops.map((st) => ({ ...st, occ: null })), stopPrev: null,
   };
   if (!bound) { bindInput(); bound = true; }
   drawMap();
@@ -856,6 +859,7 @@ export async function startRun(bonusIds, onEnd) {
   S.santas.push({ s: S.stops[0].s - 40, who: 'santa', face: 1 });
   $('actBon').innerHTML = bonusIds.map((id) => { const b = BONUSES.find((x) => x.id === id); return `<span title="${b.n}">${b.e}</span>`; }).join('');
   $('info').style.display = 'none'; $('pick').style.display = 'none';
-  toast('🏠 Le 🎅 s\'arrête aux maisons. Tiens 🪀 ou 🧸 : chaque maison affiche ce qu\'il y rapporterait (★ = la meilleure, 💝 = ×2) !');
+  toast(`🎯 Objectif : ${fmt(goal)} 🎁 en poche ! Les améliorations coûtent des 🎁 : investis pour produire plus, puis économise.`);
+  setTimeout(() => { if (S && S.running && S.gt < 12) toast('🏠 Tiens 🪀 ou 🧸 : chaque maison affiche ce qu\'il y rapporterait (★ = la meilleure, 💝 = ×2)'); }, 4500);
   S.raf = requestAnimationFrame(frame);
 }
