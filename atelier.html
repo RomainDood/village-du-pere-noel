@@ -25,9 +25,9 @@
       <div class="h-last" id="hLast"></div>
     </div>
     <div class="h-rules">
-      <div>🧵 Chaque ligne fabrique un jouet. <b>Touche un bouton</b> pour l'améliorer avec tes 🎁 (★ = le meilleur achat).</div>
+      <div>🧵 Les ressources descendent d'étage en étage jusqu'aux ateliers de jouets. <b>Touche un bouton</b> pour l'améliorer avec tes 🎁 (★ = le meilleur achat).</div>
       <div>🛷 Le 🎅 ramasse les cadeaux en passant devant les maisons : accélère ses <b>rennes</b> 🦌.</div>
-      <div>🔨 Achète de nouvelles <b>bandes</b> avec tes 🎁 ; le <b>Chantier</b> offre des renforts.</div>
+      <div>🔨 Ouvre de nouveaux <b>ateliers</b> (🚂, 🤖) avec tes 🎁 ; le <b>Chantier</b> offre des renforts.</div>
       <div>💌 Une <b>lettre</b> rend parfois un jouet ×2 pendant 15 s.</div>
     </div>
     <div class="go" id="play">▶️ C'est parti !</div>
@@ -38,11 +38,13 @@
   <section id="scr-game" class="screen game atl">
     <div class="hud"><span class="pill" id="lap">🛷</span><span class="pill wal" id="wal">🏆 –</span><span class="pill timer" id="timer">⏱ 0:00</span><span class="pill" id="help">❓</span><span class="pill quit" id="quit">✖</span></div>
     <div id="score">🎁 0</div><div id="goalbar"><i id="goalfill"></i></div><div id="rate">&nbsp;</div>
-    <div id="road"></div>
     <div id="advice"></div>
     <div id="letter"></div>
-    <div id="lines"></div>
-    <div id="talents"></div>
+    <div id="fab">
+      <svg id="links" aria-hidden="true"><g id="lk"></g><g id="parts"></g></svg>
+      <div id="tiers"></div>
+      <div id="road"></div>
+    </div>
     <div class="bottom">
       <div class="side santaUp" id="santaUp"><div class="su-ic">🦌</div><div class="lbl">Rennes <b id="santaLvl">niv. 1</b></div><div class="su-cost" id="santaCost"></div></div>
       <div id="cbtn"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="42" fill="none" stroke="#fff2d6" stroke-opacity=".3" stroke-width="7" stroke-dasharray="3 4"/><circle id="gring" cx="46" cy="46" r="42" fill="none" stroke="#ff9800" stroke-width="7" stroke-linecap="round" transform="rotate(-90 46 46)" stroke-dasharray="0 264"/></svg><div id="gcore">🔨<small id="glab">0 %</small></div><div id="gcount">0</div></div>
@@ -52,12 +54,12 @@
     <div class="ov" id="helpOv"><div class="hcard">
       <div class="ptitle">🧵 Comment ça marche ?</div>
       <div class="hrow"><b>🎯</b><span>Fabrique <b>150 000 🎁</b> le plus vite possible. Les 🎁 servent aussi à acheter.</span></div>
-      <div class="hrow"><b>🧵</b><span>Chaque bande de tissu fabrique un jouet : les ressources (à gauche) vont à l'atelier (à droite), puis à la maison du 🎅.</span></div>
-      <div class="hrow"><b class="hg">🔻</b><span>Le bouton entouré de <b>rouge</b> est le <b>goulot</b> : c'est lui qui freine sa bande. L'améliorer rapporte le plus.</span></div>
-      <div class="hrow"><b>🎀</b><span>La <b>réserve commune</b> est partagée : chaque cadeau a besoin d'un <b>ruban</b>, et 🪵 🧣 ⚙️ servent à plusieurs bandes. Développer une bande peut en affamer une autre !</span></div>
-      <div class="hrow"><b>📦</b><span>Si c'est le 🎅 qui ne passe pas assez souvent, améliore les <b>rennes 🦌</b> (en bas à gauche).</span></div>
-      <div class="hrow"><b>👉</b><span>Pas sûr ? Suis le <b>conseil du lutin</b> en haut : touche-le pour acheter.</span></div>
-      <div class="hrow"><b>🔨</b><span>Les bandes grises s'<b>achètent avec tes 🎁</b> quand tu veux. Le <b>Chantier</b> (rempli par les cadeaux) offre des renforts gratuits.</span></div>
+      <div class="hrow"><b>🧵</b><span>L'atelier a <b>3 étages</b> : les <b>ressources</b> en haut, la <b>transformation</b> au milieu, les <b>ateliers de jouets</b> en bas. Les fils montrent qui prend quoi ; les jouets partent ensuite chez le 🎅.</span></div>
+      <div class="hrow"><b>🪵</b><span>Entre les étages, les <b>réserves</b> sont partagées : 🪵 sert à 🪀 et 🚂, ⚙️ à 🚂 et 🤖, 🧣 à 🤖 et 🧸, et chaque cadeau prend un <b>🎀 ruban</b>. Barre <b>rouge</b> = il en manque, <b>orange</b> = il y en a trop.</span></div>
+      <div class="hrow"><b class="hg">🔻</b><span>Le bouton entouré de <b>rouge</b> est le <b>goulot</b> : l'étiquette sous chaque jouet dit ce qui le freine. L'améliorer rapporte le plus.</span></div>
+      <div class="hrow"><b>📦</b><span>Si un jouet attend le 🎅, améliore les <b>rennes 🦌</b> (en bas à gauche).</span></div>
+      <div class="hrow"><b>👉</b><span>Pas sûr ? Suis le <b>conseil du lutin</b> en haut : touche-le pour acheter. Garde le doigt sur un bouton pour voir ses fils.</span></div>
+      <div class="hrow"><b>🔨</b><span>Les ateliers gris s'<b>achètent avec tes 🎁</b> quand tu veux. Le <b>Chantier</b> (rempli par les cadeaux) offre des renforts gratuits.</span></div>
       <div class="go" id="helpOk">Compris !</div>
     </div></div>
     <div class="ov" id="pick"><div class="ptitle">🔨 Chantier : choisis une carte</div><div id="cards"></div><div class="psub">⏳ Le temps est ralenti</div></div>

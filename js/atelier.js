@@ -1,5 +1,5 @@
-// Version « Atelier » : rien à positionner. Chaque chaîne de fabrication est une carte en patchwork,
-// le 🎅 fait sa tournée sur un ruban et passe devant la maison de chaque ligne.
+// Version « Atelier » : rien à positionner. L'atelier est un réseau de production partagé rangé par étages
+// (ressources → transformation → jouets), le 🎅 fait sa tournée sur un ruban et passe devant la maison de chaque atelier de jouets.
 // Mêmes règles d'économie que la carte : objectif de 🎁, améliorations payées en 🎁, Chantier, talents et synergies.
 import { TYPES as T0, BONUSES, TALENTS, SYNERGIES, SECRET } from './data.js';
 // Ressource commune : chaque cadeau a besoin d'un 🎀 ruban, fabriqué par un seul atelier d'Emballage partagé par toutes les bandes.
@@ -38,13 +38,12 @@ const LAP0 = 10, MIN_LAP = 3, SANTA_MAXL = 6;
 const CAPS = { santa: 1.6, src: 2, trans: 2, val: 1.6, toy: 2, ch: 2 };
 const GIFTS = ['woodtoy', 'plush', 'train', 'robot'];
 const GE = { bois: '🪵', laine: '🧶', minerai: '🪨', tissu: '🧣', pieces: '⚙️', ruban: '🎀' };
-// ressources partagées entre plusieurs bandes, affichées dans la « Réserve commune »
-const SHARED = [['ruban', 'wrap'], ['bois', 'forest'], ['tissu', 'spin'], ['pieces', 'forge']];
+// Ateliers de jouets et bâtiments qu'ils apportent à l'achat. L'ordre est celui des maisons sur la tournée du 🎅 (simulation).
 const LINES = [
-  { id: 'woodtoy', nm: 'Jouets en bois', chain: ['forest', 'woodtoy'], fab: 'f-wood' },
-  { id: 'plush', nm: 'Peluches', chain: ['farm', 'spin', 'plush'], fab: 'f-plush' },
-  { id: 'train', nm: 'Petits trains', chain: ['mine', 'forge', 'train'], ext: [['bois', 'forest']], fab: 'f-train' },
-  { id: 'robot', nm: 'Robots', chain: ['robot'], ext: [['pieces', 'forge'], ['tissu', 'spin']], fab: 'f-robot' },
+  { id: 'woodtoy', nm: 'Jouets en bois', chain: ['forest', 'woodtoy'] },
+  { id: 'plush', nm: 'Peluches', chain: ['farm', 'spin', 'plush'] },
+  { id: 'train', nm: 'Petits trains', chain: ['mine', 'forge', 'train'] },
+  { id: 'robot', nm: 'Robots', chain: ['robot'] },
 ];
 // Les nouvelles lignes s'achètent avec les 🎁 : au joueur de choisir quand (ou si) il les ouvre
 const LINE_COST = { train: 300, robot: 2000 };
@@ -167,7 +166,7 @@ function buyLine(id) {
   if (S.wallet < c) { popAt(el, `il manque ${fmt(c - S.wallet)} 🎁`, 'no'); return; }
   S.wallet -= c; S.ups++; buy(); chime();
   applyCard({ k: 'line', line: id }); refreshTal(); S.dirty = true; S.gainT = 0;
-  toast(`🧵 Nouvelle bande : ${T[id].e} ${LINES.find((l) => l.id === id).nm} !`);
+  toast(`🧵 Nouvel atelier : ${T[id].e} ${LINES.find((l) => l.id === id).nm} !`);
 }
 function toast(m) {
   const t = $('toast'); t.textContent = m; t.style.opacity = 1;
@@ -240,7 +239,7 @@ function openPick() {
 function choose(c) {
   S.pending--; S.picking = false; S.timeScale = 1; $('pick').style.display = 'none';
   applyCard(c); refreshTal(); S.dirty = true; S.gainT = 0;
-  const msg = { reindeer: `🦌 Un renne de plus : tour en ${f1(lapTime())} s`, hotte: '🎒 Hotte plus grande !', mrs: '🤶 La Mère Noël rejoint la tournée !', cnt: `${T[c.t || 'forest'].e} Production renforcée !`, line: '🧵 Nouvelle ligne cousue dans l\'atelier !' };
+  const msg = { reindeer: `🦌 Un renne de plus : tour en ${f1(lapTime())} s`, hotte: '🎒 Hotte plus grande !', mrs: '🤶 La Mère Noël rejoint la tournée !', cnt: `${T[c.t || 'forest'].e} Production renforcée !`, line: '🧵 Nouvel atelier cousu !' };
   toast(msg[c.k]);
 }
 
@@ -254,7 +253,7 @@ function sim(dt) {
     if (S.fx.bell && Math.random() < prod * S.fx.bell) n.dbl++;
     n.stock = Math.min(cap, n.stock + prod); n.full = n.stock >= cap - 0.01;
   }
-  // le traîneau passe devant les maisons (une par ligne, réparties sur le tour)
+  // le traîneau passe devant les maisons (une par atelier de jouets, réparties sur le tour)
   const houses = LINES.filter((l) => S.b[l.id]);
   const prev = S.phase; S.phase += dt / lapTime();
   for (let k = 0; k < S.santas; k++) {
@@ -289,34 +288,112 @@ function collect(t, i) {
 }
 
 // ---------- rendu (DOM)
+// L'atelier est un réseau partagé, rangé par ÉTAGES de fabrication (et non plus par jouet) :
+// ressources → réserves → transformation → réserves → ateliers de jouets → route du 🎅.
+// Les colonnes sont choisies pour que chaque ressource partagée tombe entre ses deux clients :
+// 🪵 entre 🪀 et 🚂, ⚙️ entre 🚂 et 🤖, 🧣 entre 🤖 et 🧸 ; le 🎀 ruban passe derrière tous les jouets.
+const FLOORS = [
+  { nm: 'Ressources', cls: 'f-res', ts: [['forest', 0], ['mine', 1], ['farm', 2], ['wrap', 3]] },
+  { pools: [['minerai', 1], ['laine', 2], ['ruban', 3]] },
+  { nm: 'Transformation', cls: 'f-tr', ts: [['forge', 1], ['spin', 2]] },
+  { pools: [['bois', 0.5], ['pieces', 1.5], ['tissu', 2.5]] },
+  { nm: 'Ateliers de jouets', cls: 'f-toy', ts: [['woodtoy', 0], ['train', 1], ['robot', 2], ['plush', 3]] },
+];
+const SLOTS = FLOORS.flatMap((f) => f.ts || []).map(([t]) => t);
+const gcol = (c) => `grid-column:${2 * c + 1}/span 2`;
 function nodeHTML(t) {
-  return `<button class="bn ${T[t].kind}" data-t="${t}"><span class="ring"></span><img src="assets/b/${t}.svg" alt="${T[t].nm}"><span class="lv"></span><span class="cnt"></span><span class="upb"></span><span class="st"></span></button>`;
+  return `<button class="bn ${T[t].kind}" data-t="${t}" title="${T[t].nm}"><span class="ring"></span><img src="assets/b/${t}.svg" alt="${T[t].nm}"><span class="lv"></span><span class="cnt"></span><span class="upb"></span><span class="st"></span></button>`;
+}
+function cellHTML(t, c) {
+  const k = T[t].kind;
+  if (S.b[t]) return `<div class="cell ${k}" data-cell="${t}" style="${gcol(c)}">${nodeHTML(t)}${k === 'gift' ? '<span class="ldiag"></span><span class="trate"></span>' : ''}</div>`;
+  const l = lineOf(t), img = `<span class="gb"><img src="assets/b/${t}.svg" alt="${T[t].nm}"></span>`;
+  if (l.id === t) return `<div class="cell gift ghost" data-cell="${t}" data-buy="${t}" style="${gcol(c)}" title="${l.nm}">${img}<span class="lbuy"></span><span class="ldiag gv">${T[t].e} ${l.nm}</span></div>`;
+  return `<div class="cell ghost" data-cell="${t}" style="${gcol(c)}" title="${T[t].nm} : arrive avec ${T[l.id].e}">${img}<span class="gnote">avec ${T[l.id].e}</span></div>`;
 }
 function build() {
   S.dirty = false;
-  const R = $('road'), houses = LINES.filter((l) => S.b[l.id]);
-  R.innerHTML = '<div class="ribbon"></div>' + houses.map((l, i) => `<div class="house" style="left:${((i + 0.5) / houses.length) * 100}%"><img src="assets/b/${l.id}.svg" alt=""><span class="hs"></span><span class="hw">💌×2</span></div>`).join('')
+  const houses = LINES.filter((l) => S.b[l.id]);
+  $('road').innerHTML = '<div class="ribbon"></div>' + houses.map((l, i) => `<div class="house" data-h="${l.id}" style="left:${((i + 0.5) / houses.length) * 100}%"><img src="assets/b/${l.id}.svg" alt=""><span class="hs"></span><span class="hw">💌×2</span></div>`).join('')
     + Array.from({ length: S.santas }, (_, k) => `<img class="sleigh" data-k="${k}" src="assets/${k ? 'mrs' : 'santa'}.svg" alt="">`).join('');
-  const box = $('lines');
-  const common = `<div class="line common f-wrap"><div class="lh"><b>🎀 Réserve commune</b><span class="ldiag" id="cdiag"></span></div><div class="lb cb">${nodeHTML('wrap')}<div class="pools">${SHARED.map(([g, t]) => `<div class="pool" data-pool="${g}"><span class="pe">${GE[g]}</span><span class="pb"><i></i></span><span class="pt"></span></div>`).join('')}</div></div></div>`;
-  box.innerHTML = common + LINES.map((l) => {
-    if (!S.b[l.id]) return `<div class="line locked ${l.fab}" data-buy="${l.id}"><img src="assets/b/${l.id}.svg" alt=""><div class="lk"><b>${l.nm}</b><small>${l.chain.map((t) => T[t].e).join(' → ')} · 🎁 ${T[l.id].val} pièce</small></div><span class="lbuy"></span></div>`;
-    let body = '';
-    if (l.ext) body += `<div class="ext">${l.ext.map(([g, from]) => `<span class="chip" data-g="${g}">${GE[g]} <small>de ${T[from].e}</small><i></i></span>`).join('')}</div><div class="th" data-th="ext-${l.id}"></div>`;
-    l.chain.forEach((t, i) => { if (i) body += `<div class="th" data-th="${l.chain[i - 1]}"></div>`; body += nodeHTML(t); });
-    return `<div class="line ${l.fab}" data-line="${l.id}"><div class="lh"><b>${T[l.id].e} ${l.nm}</b><span class="ldiag"></span><span class="lrate"></span></div><div class="lb">${body}<div class="th" data-th="${l.id}"></div><div class="pile" data-pile="${l.id}"></div></div></div>`;
-  }).join('');
-  box.classList.toggle('many', LINES.filter((l) => S.b[l.id]).length >= 3);
-  box.querySelectorAll('.bn').forEach((b) => { b.onclick = () => tryUp(b.dataset.t); });
-  box.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyLine(b.dataset.buy); });
+  $('tiers').innerHTML = FLOORS.map((f) => (f.pools
+    ? `<div class="pools">${f.pools.map(([g, c]) => `<div class="pool" data-pool="${g}" style="${gcol(c)}"><img class="pe" src="assets/g/${g}.svg" alt="${GE[g]}"><span class="pt"></span><span class="pb"><i></i></span></div>`).join('')}</div>`
+    : `<div class="floor ${f.cls}"><span class="ttag">${f.nm}</span><div class="row">${f.ts.map(([t, c]) => cellHTML(t, c)).join('')}</div></div>`)).join('');
+  const fab = $('fab');
+  fab.querySelectorAll('.bn').forEach((b) => { b.onclick = () => tryUp(b.dataset.t); });
+  fab.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyLine(b.dataset.buy); });
+  fab.querySelectorAll('.cell, .pool').forEach((el) => {
+    const key = el.dataset.cell || 'p-' + el.dataset.pool;
+    el.onpointerenter = () => { clearTimeout(S.focusT); focus(key); };
+    el.onpointerleave = (e) => { clearTimeout(S.focusT); S.focusT = setTimeout(() => focus(null), e.pointerType === 'mouse' ? 0 : 1600); };
+  });
   S.threads = {};
+  layoutLinks(); S.relay = 2; // et encore une fois quand les étiquettes ont leur texte
+}
+// ---- fils de couture : calculés depuis la position réelle des boutons, dessinés en SVG sous les boutons
+function layoutLinks() {
+  const fab = $('fab'); if (!S || !fab) return;
+  const R = fab.getBoundingClientRect(); if (!R.width) return;
+  const box = (el) => { const r = el.getBoundingClientRect(); return { x: r.left - R.left + r.width / 2, y: r.top - R.top + r.height / 2, t: r.top - R.top, b: r.bottom - R.top }; };
+  const node = (t) => fab.querySelector(`[data-cell="${t}"] .bn, [data-cell="${t}"] .gb`);
+  const pool = (g) => box(fab.querySelector(`[data-pool="${g}"]`));
+  const cv = (x1, y1, x2, y2) => { const m = (y1 + y2) / 2; return `M${x1.toFixed(1)},${y1.toFixed(1)} C${x1.toFixed(1)},${m.toFixed(1)} ${x2.toFixed(1)},${m.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`; };
+  const L = [];
+  for (const t of SLOTS) {
+    const el = node(t); if (!el) continue;
+    const a = box(el), on = !!S.b[t], g = T[t].out;
+    if (g !== 'cadeau') { const p = pool(g); L.push({ k: t + '>' + g, from: t, to: 'p-' + g, g, t, d: cv(a.x, a.b, p.x, p.t), on }); }
+    for (const gi of T[t].in || []) {
+      const p = pool(gi);
+      if (gi === 'ruban') {
+        // le ruban : descend le long du bord droit puis passe derrière tous les ateliers de jouets
+        const xr = R.width - 13, y = a.y;
+        L.push({ k: 'ruban>' + t, from: 'p-ruban', to: t, g: gi, t, bus: 1, on,
+          d: `M${p.x.toFixed(1)},${p.b.toFixed(1)} C${p.x.toFixed(1)},${(p.b + 16).toFixed(1)} ${xr},${(p.b + 6).toFixed(1)} ${xr},${(p.b + 24).toFixed(1)} L${xr},${(y - 12).toFixed(1)} Q${xr},${y.toFixed(1)} ${xr - 12},${y.toFixed(1)} L${a.x.toFixed(1)},${y.toFixed(1)}` });
+      } else L.push({ k: gi + '>' + t, from: 'p-' + gi, to: t, g: gi, t, d: cv(p.x, p.b, a.x, a.t), on });
+    }
+  }
+  // les jouets s'envolent vers la maison de leur atelier sur la route du 🎅 (fil visible seulement au survol :
+  // l'ordre des maisons suit la tournée, pas les colonnes)
+  for (const h of fab.querySelectorAll('#road .house')) {
+    const t = h.dataset.h, c = box(fab.querySelector(`[data-cell="${t}"]`)), hb = box(h);
+    L.push({ k: t + '>h', from: t, to: 'h-' + t, g: 'cadeau', t, d: cv(c.x, c.b - 2, hb.x, hb.t + 4), on: true, home: 1 });
+  }
+  L.sort((a, b) => a.on - b.on || (b.bus || 0) - (a.bus || 0));
+  const svg = $('links'); svg.setAttribute('viewBox', `0 0 ${R.width} ${R.height}`);
+  $('lk').innerHTML = L.map((l, i) => `<g class="lk g-${l.g}${l.on ? '' : ' ghost'}${l.bus ? ' bus' : ''}${l.home ? ' home' : ''}" data-i="${i}"><path class="sh" d="${l.d}"/><path class="th" d="${l.d}"/></g>`).join('');
+  $('lk').querySelectorAll('g').forEach((g) => { const l = L[+g.dataset.i]; l.el = g; l.p = g.querySelector('.th'); l.len = l.p.getTotalLength(); l.n = 0; });
+  $('parts').innerHTML = ''; S.parts = []; S.links = L; S.sig = layoutSig();
+  if (S.focus) focus(S.focus);
+}
+// empreinte de la mise en page : si un étage a bougé, on recoud les fils
+function layoutSig() { return [...document.querySelectorAll('#fab .floor, #road')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top) + ':' + Math.round(r.height); }).join(','); }
+// toucher / survoler un bâtiment ou une réserve : ses entrées et sorties ressortent, le reste s'efface
+function focus(key) {
+  if (!S) return;
+  S.focus = key; const fab = $('fab');
+  fab.classList.toggle('focus', !!key);
+  const near = new Set([key]);
+  for (const l of S.links || []) { const hit = !!key && (l.from === key || l.to === key); l.el.classList.toggle('hl', hit); if (hit) { near.add(l.from); near.add(l.to); } }
+  fab.querySelectorAll('.cell, .pool').forEach((el) => el.classList.toggle('hl', !!key && near.has(el.dataset.cell || 'p-' + el.dataset.pool)));
+  for (const p of S.parts || []) p.el.classList.toggle('hl', p.l.el.classList.contains('hl'));
 }
 const SMALL = window.innerHeight < 760;
-const GOOD_OF = { forest: 'bois', farm: 'laine', mine: 'minerai', spin: 'tissu', forge: 'pieces', woodtoy: 'cadeau', plush: 'cadeau', train: 'cadeau', robot: 'cadeau' };
-function spawn(th, g, dur) {
-  if (th.childElementCount >= 3) return;
-  const i = document.createElement('img'); i.className = 'gd'; i.src = `assets/g/${g}.svg`; i.style.animationDuration = dur + 's';
-  th.appendChild(i); setTimeout(() => i.remove(), dur * 1000 + 50);
+function spawn(l, g) {
+  if (l.n >= 4 || !l.len) return;
+  const i = document.createElementNS('http://www.w3.org/2000/svg', 'image');
+  i.setAttribute('href', `assets/g/${g}.svg`); i.setAttribute('width', 16); i.setAttribute('height', 16); i.setAttribute('class', 'gd' + (l.el.classList.contains('hl') ? ' hl' : ''));
+  $('parts').appendChild(i); l.n++;
+  S.parts.push({ el: i, l, t: 0, dur: Math.max(0.7, Math.min(2.4, l.len / 95)) });
+}
+function moveParts(dt) {
+  S.parts = S.parts.filter((p) => {
+    p.t += dt / p.dur;
+    if (p.t >= 1) { p.el.remove(); p.l.n--; return false; }
+    const q = p.l.p.getPointAtLength(p.t * p.l.len);
+    p.el.setAttribute('x', (q.x - 8).toFixed(1)); p.el.setAttribute('y', (q.y - 8).toFixed(1));
+    return true;
+  });
 }
 function render(dt) {
   if (S.dirty) build();
@@ -329,22 +406,23 @@ function render(dt) {
     S.lineGains = {};
     for (const id of Object.keys(LINE_COST)) if (!S.b[id] && lineOk(id)) S.lineGains[id] = gainOf(() => applyCard({ k: 'line', line: id }), () => applyCard({ k: 'line', line: id }, true));
     S.santaGain = S.santaLvl < SANTA_MAXL && lap > MIN_LAP + 0.01 ? gainOf(() => { S.santaLvl++; }, () => { S.santaLvl--; }) : 0;
+    if (layoutSig() !== S.sig) layoutLinks();
   }
-  // ---- un seul goulot par ligne, expliqué simplement
+  // ---- un seul goulot par atelier de jouets, expliqué simplement sous le jouet
   const diag = {}, glT = {};
   let santaGl = false;
   for (const l of LINES) {
     const g = S.b[l.id]; if (!g) continue;
     const pick = (gcap(l.id) * S.santas) / lap;
-    let who, txt, cls;
-    if (g.full || F.out[l.id] >= pick * 0.95) { who = 'santa'; santaGl = true; txt = '📦 le 🎅 passe trop peu → 🦌'; cls = 'santa'; }
+    let who, txt, cls, tip;
+    if (g.full || F.out[l.id] >= pick * 0.95) { who = 'santa'; santaGl = true; txt = '📦 attend 🎅'; cls = 'santa'; tip = 'Le 🎅 ne passe pas assez souvent : améliore les rennes 🦌'; }
     else if (F.out[l.id] < F.cap[l.id] * 0.9) {
       // remonter la chaîne jusqu'au maillon qui manque de quoi produire
       let need = T[l.id].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a)), src = Object.keys(S.b).find((t) => T[t].out === need);
       while (src && T[src].kind === 'proc' && F.out[src] < F.cap[src] * 0.9) { const g2 = T[src].in[0], s2 = Object.keys(S.b).find((t) => T[t].out === g2); if (!s2) break; need = g2; src = s2; }
-      who = src; txt = src ? `🔻 manque ${GE[T[src].out]} → ⬆ ${T[src].e}` : `🔻 manque ${GE[need]}`; cls = 'gl';
-    } else { who = l.id; txt = `⚡ à fond → ⬆ ${T[l.id].e}`; cls = 'full'; }
-    diag[l.id] = { txt, cls }; if (who && who !== 'santa') glT[who] = true;
+      who = src; txt = `🔻 manque ${GE[need]}`; cls = 'gl'; tip = src ? `Il manque ${GE[need]} : améliore ${T[src].e} ${T[src].nm}` : `Il manque ${GE[need]}`;
+    } else { who = l.id; txt = '⚡ à fond'; cls = 'full'; tip = `${T[l.id].e} tourne à fond : améliore-le`; }
+    diag[l.id] = { txt, cls, tip }; if (who && who !== 'santa') glT[who] = true;
   }
   // ---- conseil du lutin : le meilleur achat (gain / prix), même s'il faut économiser
   const opts = [];
@@ -361,15 +439,15 @@ function render(dt) {
   const target = best && best.k === 'up' && !finish ? best.t : null;
   const A = $('advice');
   let ah, acls;
-  const nm = (o) => (o.k === 'santa' ? '🦌 les rennes' : o.k === 'line' ? `la bande ${T[o.t].e} ${LINES.find((l) => l.id === o.t).nm}` : `${T[o.t].e} ${T[o.t].nm}`);
+  const nm = (o) => (o.k === 'santa' ? '🦌 les rennes' : o.k === 'line' ? `l'atelier ${T[o.t].e} ${LINES.find((l) => l.id === o.t).nm}` : `${T[o.t].e} ${T[o.t].nm}`);
   if (S.pending) { ah = '🔨 Une carte t\'attend : touche le <b>Chantier</b> en bas'; acls = 'ch'; }
   else if (!best) { ah = '🏁 Tout est au max : laisse monter jusqu\'à l\'objectif'; acls = 'end'; }
   else if (finish) { ah = `🏁 N\'achète plus rien : il reste ${clock(left / rate)} avant l\'objectif`; acls = 'end'; }
   else if (S.wallet >= best.c) { ah = `👉 Touche ici : ${best.k === 'line' ? 'construis' : 'améliore'} <b>${nm(best)}</b> <span class="ag">+${fmt(best.g)} 🎁/s</span> <span class="ac">${fmt(best.c)} 🎁</span>`; acls = 'buy'; }
-  else { const eta = (best.c - S.wallet) / rate; ah = `💰 Économise pour <b>${nm(best)}</b> (+${fmt(best.g)} 🎁/s) · encore ${Math.ceil(eta)} s <i style="width:${Math.min(100, (S.wallet / best.c) * 100)}%"></i>`; acls = 'save'; }
-  if (A.dataset.h !== ah) { A.dataset.h = ah; A.innerHTML = ah; }
+  else { const eta = (best.c - S.wallet) / rate; ah = `💰 Économise pour <b>${nm(best)}</b> (+${fmt(best.g)} 🎁/s) · encore ${Math.ceil(eta)} s <i style="width:${Math.min(100, (S.wallet / best.c) * 100)}%"></i>`; acls = 'save'; }
+  if (A.dataset.h !== ah) { A.dataset.h = ah; A.innerHTML = `<span>${ah}</span>`; }
   A.className = acls;
-  document.querySelectorAll('.bn').forEach((b) => {
+  document.querySelectorAll('#fab .bn').forEach((b) => {
     const t = b.dataset.t, n = S.b[t]; if (!n) return;
     const k = T[t].kind;
     const eff = k === 'gift' ? (n.full ? 1 : F.out[t] / F.cap[t]) : k === 'src' ? F.used[t] : Math.min(F.out[t] / F.cap[t], F.used[t]);
@@ -378,16 +456,16 @@ function render(dt) {
     b.querySelector('.lv').textContent = n.lvl > 1 ? n.lvl : '';
     b.querySelector('.cnt').textContent = n.cnt > 1 ? '×' + n.cnt : '';
     const g = S.gains && S.gains[t], c = n.lvl < S.fx.maxL ? cost(n) : null, can = c != null && S.wallet >= c;
-    const up = b.querySelector('.upb');
-    up.innerHTML = c == null ? 'max' : `⬆ ${fmt(c)}🎁${g > 0.5 ? `<small>+${fmt(g)}/s</small>` : ''}`;
+    const up = b.querySelector('.upb'), uh = c == null ? 'max' : `⬆ ${fmt(c)}🎁${g > 0.5 ? `<small>+${fmt(g)}/s</small>` : ''}`;
+    if (up.dataset.h !== uh) { up.dataset.h = uh; up.innerHTML = uh; }
     b.classList.toggle('can', can && g > 0.5); b.classList.toggle('best', t === bestT); b.classList.toggle('target', t === target && t !== bestT);
     b.classList.toggle('gl', !!glT[t]); b.classList.toggle('poor', !can);
     b.querySelector('.st').textContent = glT[t] ? (SMALL ? '🔻' : '🔻 goulot') : '';
-    b.title = glT[t] ? 'goulot : freine sa bande' : '';
+    b.title = T[t].nm + (glT[t] ? ' : goulot, c\'est lui qui freine' : '');
   });
   $('santaUp').classList.toggle('gl', santaGl);
   $('santaUp').classList.toggle('target', !!best && best.k === 'santa' && !finish);
-  // réserve commune : production vs besoins de chaque ressource partagée
+  // réserves entre les étages : production vs demande de chaque ressource
   {
     const B = Object.keys(S.b);
     let worst = null;
@@ -395,58 +473,50 @@ function render(dt) {
       const g = el.dataset.pool, prod = B.filter((t) => T[t].out === g).reduce((a, t) => a + (F.out[t] || 0), 0);
       const need = B.filter((t) => T[t].in && T[t].in.includes(g)).reduce((a, t) => a + F.cap[t], 0);
       const users = B.filter((t) => T[t].in && T[t].in.includes(g));
-      el.style.display = prod || need ? '' : 'none';
+      el.classList.toggle('off', !prod && !need);
       const r = need ? prod / need : 1;
       el.querySelector('i').style.width = Math.min(100, r * 100) + '%';
-      el.classList.toggle('low', r < 0.9); el.classList.toggle('over', r > 1.3);
-      const txt = `${f1(prod)}/${f1(need)}`; el.title = `${GE[g]} : ${f1(prod)}/s produits, ${f1(need)}/s demandés par ${users.map((t) => T[t].e).join(' ')}`;
+      el.classList.toggle('low', !!need && r < 0.9); el.classList.toggle('over', r > 1.3);
+      const txt = prod || need ? `${f1(prod)}/${f1(need)}` : '–';
+      el.title = `${GE[g]} : ${f1(prod)}/s produits, ${f1(need)}/s demandés par ${users.map((t) => T[t].e).join(' ') || 'personne'}`;
       const pt = el.querySelector('.pt'); if (pt.textContent !== txt) pt.textContent = txt;
-      if (need && r < 0.9 && (!worst || r < worst.r)) worst = { g, r, users };
+      if (need && r < 0.9 && (!worst || r < worst.r)) worst = { g, r, el };
     });
-    const cd = $('cdiag');
-    if (cd) { const t = worst ? `⚠️ pas assez de ${GE[worst.g]} pour ${worst.users.length} ateliers` : '✅ assez pour tout le monde'; if (cd.textContent !== t) cd.textContent = t; cd.className = 'ldiag ' + (worst ? 'gl' : 'full'); }
+    document.querySelectorAll('[data-pool]').forEach((el) => el.classList.toggle('worst', !!worst && worst.el === el));
   }
   document.querySelectorAll('[data-buy]').forEach((el) => {
     const id = el.dataset.buy, c = LINE_COST[id], g = (S.lineGains || {})[id], ok = lineOk(id), can = ok && S.wallet >= c;
-    const h = !ok ? `🔒 d'abord ${T[LINE_NEED[id]].e}` : `🔨 ${fmt(c)} 🎁${g > 0.5 ? `<small>+${fmt(g)}/s</small>` : ''}`;
+    const h = !ok ? `🔒 après ${T[LINE_NEED[id]].e}` : `🔨 ${fmt(c)}🎁${g > 0.5 ? `<small>+${fmt(g)}/s</small>` : ''}`;
     const b = el.querySelector('.lbuy'); if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
-    el.classList.toggle('can', can); el.classList.toggle('best', !!best && best.k === 'line' && best.t === id && !finish);
+    el.classList.toggle('can', can); el.classList.toggle('lock', !ok); el.classList.toggle('best', !!best && best.k === 'line' && best.t === id && !finish);
   });
   for (const l of LINES) {
-    const d = document.querySelector(`[data-line="${l.id}"] .ldiag`); if (!d || !diag[l.id]) continue;
-    if (d.textContent !== diag[l.id].txt) d.textContent = diag[l.id].txt;
+    const cell = document.querySelector(`[data-cell="${l.id}"]`); if (!cell) continue;
+    cell.classList.toggle('wished', S.wish === l.id);
+    const d = cell.querySelector('.ldiag:not(.gv)'); if (!d || !diag[l.id]) continue;
+    if (d.textContent !== diag[l.id].txt) { d.textContent = diag[l.id].txt; d.title = diag[l.id].tip; }
     d.className = 'ldiag ' + diag[l.id].cls;
+    const tr = cell.querySelector('.trate'), v = '+' + fmt(Math.min(F.out[l.id], (gcap(l.id) * S.santas) / lap) * giftVal(l.id) * (S.wish === l.id ? 2 : 1)) + ' 🎁/s';
+    if (tr.textContent !== v) tr.textContent = v;
   }
-  // fils : débit animé
-  document.querySelectorAll('.th').forEach((th) => {
-    const key = th.dataset.th;
-    let t, g, rate;
-    if (key.startsWith('ext-')) { const l = LINES.find((x) => 'ext-' + x.id === key); g = l.ext[0][0]; t = l.ext[0][1]; rate = F.out[l.id] || 0; }
-    else { t = key; g = GOOD_OF[t]; rate = T[t].kind === 'gift' ? (S.b[t].full ? 0 : F.out[t]) : Math.min(F.out[t], F.out[t] * F.used[t]); }
-    const acc = (S.threads[key] || 0) + Math.min(rate, 2.2) * dt;
-    S.threads[key] = acc >= 1 ? acc - 1 : acc;
-    if (acc >= 1) spawn(th, g, 0.9);
-    th.classList.toggle('idle', rate < 0.05);
-  });
-  document.querySelectorAll('.chip').forEach((c) => { const s = F.share[c.dataset.g] ?? 1; c.querySelector('i').style.width = s * 100 + '%'; c.classList.toggle('low', s < 0.6); });
-  for (const l of LINES) {
-    const n = S.b[l.id]; if (!n) continue;
-    const pile = document.querySelector(`[data-pile="${l.id}"]`), k = Math.min(6, Math.floor(n.stock));
-    if (pile && pile.dataset.k != k) { pile.dataset.k = k; pile.innerHTML = '<img src="assets/g/cadeau.svg" alt="">'.repeat(k); }
-    const lr = document.querySelector(`[data-line="${l.id}"] .lrate`);
-    if (lr) lr.textContent = '+' + fmt(Math.min(F.out[l.id], (gcap(l.id) * S.santas) / lap) * giftVal(l.id)) + '/s';
-    const line = document.querySelector(`[data-line="${l.id}"]`); if (line) line.classList.toggle('wished', S.wish === l.id);
+  // fils : un petit objet part sur chaque fil au rythme du débit réel
+  for (const l of S.links || []) {
+    if (!l.on) continue;
+    const n = S.b[l.t]; if (!n) continue;
+    let r;
+    if (l.from === l.t && !l.home) r = F.out[l.t] * F.used[l.t]; // ce qui sort d'un bâtiment et est vraiment utilisé
+    else r = T[l.t].kind === 'gift' && n.full ? 0 : F.out[l.t]; // ce qu'un bâtiment consomme (1 de chaque entrée par pièce)
+    const acc = (S.threads[l.k] || 0) + Math.min(r, 2.2) * dt;
+    S.threads[l.k] = acc >= 1 ? acc - 1 : acc;
+    if (acc >= 1) spawn(l, l.g);
+    l.el.classList.toggle('idle', r < 0.05);
   }
+  if (S.relay && !--S.relay) layoutLinks();
+  moveParts(dt);
   // route du Père Noël
-  const houses = document.querySelectorAll('#road .house'), hl = LINES.filter((l) => S.b[l.id]);
-  houses.forEach((h, i) => { const n = S.b[hl[i].id]; h.querySelector('.hs').textContent = Math.floor(n.stock) ? Math.floor(n.stock) : ''; h.classList.toggle('wish', S.wish === hl[i].id); h.classList.toggle('full', !!n.full); });
+  const houses = document.querySelectorAll('#road .house');
+  houses.forEach((h) => { const t = h.dataset.h, n = S.b[t]; h.querySelector('.hs').textContent = Math.floor(n.stock) ? Math.floor(n.stock) : ''; h.classList.toggle('wish', S.wish === t); h.classList.toggle('full', !!n.full); });
   document.querySelectorAll('#road .sleigh').forEach((sl) => { const p = (S.phase + (+sl.dataset.k) / S.santas) % 1; sl.style.left = p * 100 + '%'; sl.style.transform = `translate(-50%, ${Math.sin(S.gt * 7 + +sl.dataset.k) * 2 - 2}px)`; });
-  // talents
-  const k = known(); let th = '';
-  for (const t of GIFTS) if (S.tal.L[t]) { const mx = S.tal.mul[TALENTS[t].k] >= CAPS[TALENTS[t].k]; th += `<span class="tc ${mx ? 'max' : ''}">${T[t].e}${S.tal.L[t]} ${TALENTS[t].e} ${mx ? 'max' : pct(S.tal.tal[t])}</span>`; }
-  for (const c of SYNERGIES) { if (!S.tal.L[c.a] || !S.tal.L[c.b]) continue; const m = S.tal.syn[c.id]; const mx = m && S.tal.mul[c.k] >= (CAPS[c.k] || 9); th += m ? `<span class="tc syn ${mx ? 'max' : ''}">${T[c.a].e}${T[c.b].e} ${c.n} ${mx ? 'max' : pct(c.per * m)}</span>` : `<span class="tc off">${T[c.a].e}${T[c.b].e} ${k.includes(c.id) ? c.n : '???'} → niv.2 chacun</span>`; }
-  if (S.tal.secret) th += `<span class="tc syn">🎉 ${SECRET.n}</span>`;
-  if ($('talents').dataset.h !== th) { $('talents').dataset.h = th; $('talents').innerHTML = th; }
   // HUD
   S.hist = S.hist.filter((x) => S.gt - x[0] < 4);
   const hr = S.hist.reduce((s, x) => s + x[1], 0) / 4; if (S.gt > 4) S.peak = Math.max(S.peak, hr);
@@ -458,7 +528,8 @@ function render(dt) {
   $('timer').classList.toggle('late', !!S.record && S.gt > S.record);
   $('goalTxt').innerHTML = `✨ <b>${S.syn.size}</b> / ${SYNERGIES.length + 1}<br><small>synergies</small>`;
   $('lap').textContent = `🛷 tour ${f1(lap)} s`;
-  $('letter').innerHTML = S.wish ? `💌 Le Père Noël veut des <b>${T[S.wish].e} ${T[S.wish].nm}</b> : ×2 encore ${Math.ceil(S.wishUntil - S.gt)} s` : `💌 Prochaine lettre dans ${Math.max(0, Math.ceil(S.nextWish - S.gt))} s`;
+  const lt = S.wish ? `💌 Lettre : les <b>${T[S.wish].e} ${T[S.wish].nm}</b> valent <b>×2</b> encore ${Math.ceil(S.wishUntil - S.gt)} s` : `💌 Prochaine lettre dans ${Math.max(0, Math.ceil(S.nextWish - S.gt))} s`;
+  if ($('letter').dataset.h !== lt) { $('letter').dataset.h = lt; $('letter').innerHTML = `<span>${lt}</span>`; }
   $('letter').classList.toggle('on', !!S.wish);
   const prev = S.chIdx ? chT(S.chIdx - 1) : 0, nx = chT(S.chIdx), fr = Math.min(1, (S.chProg - prev) / (nx - prev));
   $('gring').setAttribute('stroke-dasharray', `${fr * 264} 264`);
@@ -498,7 +569,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     fx, onEnd, record, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, gt: 0, running: true, win: false,
     santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
-    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, dirty: true, last: performance.now(), toastT: 0, raf: 0,
+    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
   };
   for (const t of ['wrap', 'forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
   refreshTalQuiet();
@@ -510,6 +581,9 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     $('help').addEventListener('click', () => openHelp());
     $('helpOk').addEventListener('click', () => { $('helpOv').style.display = 'none'; if (S) S.timeScale = 1; });
     $('quit').addEventListener('click', () => { if (S && S.running && confirm('Abandonner la partie ?')) finish(true); });
+    // les fils suivent la position réelle des boutons (taille d'écran, conseil sur 1 ou 2 lignes…)
+    if (window.ResizeObserver) new ResizeObserver(() => layoutLinks()).observe($('fab'));
+    else window.addEventListener('resize', () => layoutLinks());
   }
   $('pick').style.display = 'none'; $('helpOv').style.display = 'none';
   if (!localStorage.getItem('village-pere-noel/atelier-help')) { localStorage.setItem('village-pere-noel/atelier-help', '1'); openHelp(); }
