@@ -144,5 +144,15 @@ export function makeMap(seed) {
     nearestPatch(p, kind) { let b = null, bd = 1e9; for (const q of patches) if (q.kind === kind) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; b = q; } } return b; },
     nearestRouteS(p) { let bi = 0, bd = 1e9; route.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd) { bd = d; bi = i; } }); return cum[bi]; },
   };
+  // Maisons (arrêts du traîneau) réparties sur le ruban ; certaines rêvent d'un jouet précis (×2)
+  const NB = 7, off = R() * routeLen, stops = [];
+  for (let i = 0; i < NB; i++) {
+    let st = off + (i * routeLen) / NB, q = m.at(st);
+    for (let k = 0; k < 14 && polyDist(q, river, false) < 30; k++) { st += 7; q = m.at(st); }
+    stops.push({ id: i, x: q.x, y: q.y, s: st, wish: null });
+  }
+  const order = stops.map((_, i) => i).sort(() => R() - 0.5);
+  ['woodtoy', 'plush', 'train', 'robot', 'plush'].forEach((w, k) => { stops[order[k]].wish = w; });
+  m.stops = stops;
   return m;
 }

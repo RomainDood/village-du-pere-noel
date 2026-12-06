@@ -8,7 +8,8 @@ Petit jeu de Noël pour mobile (navigateur), parties de 90 secondes, pensé pour
 
 - **Avant la partie**, choisis **3 bonus** dans ta collection : ils donnent le style de ton village (vitesse, chance, lots, voisinage…). Certaines associations forment des **combos** 🔗.
 - **Pendant la partie**, fais glisser les boutons sur la **carte du jour** (la même pour toute la famille) : 🌲 se pose sur la forêt, 🐑 sur le pâturage, ⛏️ en montagne. Plus deux bâtiments liés sont **proches**, plus les lutins livrent vite ; traverser la rivière hors d'un pont 🌉 ralentit les trajets.
-- Le **🎅 fait sa tournée** sur le ruban rouge et ramasse les cadeaux des ateliers posés au bord. Accélère son traîneau avec le bouton 🦌.
+- Le **🎅 fait sa tournée** sur le ruban rouge et s'arrête aux **maisons 🏠**. Chaque atelier de jouets s'installe dans une maison ; certaines **rêvent d'un jouet précis (×2)**. En tenant un atelier, chaque maison libre affiche ce qu'il y rapporterait (★ = la meilleure). Accélère le traîneau avec le bouton 🦌.
+- On démarre avec **2 ateliers** (🪀 et 🧸), placés dans des maisons correctes mais pas idéales.
 - Pendant que tu tiens un bâtiment, une bulle montre le **gain en ⭐/s** à l'endroit survolé.
 - **Double-tape** un bâtiment marqué d'une flèche ⬆ pour l'améliorer avec tes 🎁.
 - **Touche une fois** un bâtiment pour voir sa fiche : rendement, ce qui le limite (🔻 goulot, 🐢 trop loin, ⚡ à fond, 😴 en trop) et quoi faire.
