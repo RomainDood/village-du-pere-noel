@@ -105,11 +105,12 @@ export function makeMap(seed) {
 
   // Parcelles de terrain
   const patches = [];
-  const want = [['forest', 3], ['pasture', 2], ['mountain', 2]];
+  // terrains placés à tour de rôle : chaque carte a toujours forêt, pâturage ET montagne
+  const want = [['forest', 1], ['pasture', 1], ['mountain', 1], ['forest', 1], ['pasture', 1], ['mountain', 1], ['forest', 1]];
   for (const [kind, nb] of want) {
     for (let k = 0; k < nb; k++) {
-      for (let tries = 0; tries < 400; tries++) {
-        const r = rr(40, 50), x = rr(MAP.minX + r * 0.7, MAP.maxX - r * 0.7), y = rr(MAP.minY + r * 0.6, MAP.maxY - r * 0.6);
+      for (let tries = 0; tries < 800; tries++) {
+        const r = tries > 400 ? rr(34, 40) : rr(40, 50), x = rr(MAP.minX + r * 0.7, MAP.maxX - r * 0.7), y = rr(MAP.minY + r * 0.6, MAP.maxY - r * 0.6);
         if (polyDist({ x, y }, river, false) < r + 6) continue;
         if (patches.some((p) => Math.hypot(p.x - x, p.y - y) < p.r + r + 6)) continue;
         const pts = [];

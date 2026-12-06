@@ -90,7 +90,8 @@ export const SECRET = { id: 'defile', n: 'Grand défilé de Noël', d: '🎅, re
 
 // Objectif de chaque nuit : 🎁 à avoir en poche avant la fin du temps. Chaque victoire débloque la nuit suivante.
 // Calé par simulation : nuit 1 ≈ rennes seuls en ~70 s ; un joueur qui investit bien la finit en ~25-50 s.
-const NIGHTS = [3000, 6000, 10000, 16000, 25000, 40000, 60000, 90000];
+const NIGHTS = [3000, 6000, 12000, 20000, 35000, 55000, 80000, 110000];
 // Étoiles : ⭐ objectif atteint, ⭐⭐ en moins de STAR_T[0] s, ⭐⭐⭐ en moins de STAR_T[1] s.
 export const STAR_T = [60, 40];
-export const nightGoal = (i) => (i < NIGHTS.length ? NIGHTS[i] : Math.round(NIGHTS[NIGHTS.length - 1] * Math.pow(1.5, i - NIGHTS.length + 1) / 1000) * 1000);
+export const nightGoal = (i) => (i < NIGHTS.length ? NIGHTS[i] : Math.round(NIGHTS[NIGHTS.length - 1] * Math.pow(1.35, i - NIGHTS.length + 1) / 1000) * 1000);
+export const DAILY_GOAL = 10000; // défi du jour : même carte, mêmes tirages du Chantier pour toute la famille

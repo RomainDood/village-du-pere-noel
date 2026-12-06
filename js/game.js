@@ -1,6 +1,7 @@
 // Une partie : carte du jour, simulation (production, lutins, tournée du Père Noël, goulots) et rendu SVG.
 import { GOODS as G, TYPES as T, TIERS, BONUSES, TALENTS, SYNERGIES, SECRET } from './data.js';
-import { MAP, TERRAINS, makeMap, todaySeed } from './map.js';
+import { MAP, TERRAINS, makeMap, todaySeed, rng } from './map.js';
+let CRNG = Math.random; // tirages du Chantier liés à la carte du jour
 import { ding, chime, buy, unlock } from './sfx.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -79,7 +80,8 @@ function effects(b) {
 
 // ---------- règles
 const CAP = () => 3 * S.fx.batch;
-const GCAP = () => 6 * S.fx.batch;
+// stock d'un atelier (= ce que le 🎅 ramasse par passage) : grandit avec le niveau et la hotte
+const GCAP = (n) => ((n ? 4 + 2 * n.lvl : 6) + S.hotte) * S.fx.batch;
 const live = () => S.nodes.filter((n) => !n.inTray);
 const lvlSpd = (n) => 1 + 0.6 * (n.lvl - 1);
 // ---------- talents et synergies des ateliers
@@ -192,13 +194,13 @@ function estimate(pos, without) {
     }
   };
   ship('proc'); craft('proc'); ship('gift'); craft('gift');
-  const pickRate = (GCAP() * S.santas.length) / lapTime();
+  const pickRate = (n) => (GCAP(n) * S.santas.length) / lapTime();
   let tot = 0;
   for (const n of L) {
     if (!isGift(n)) continue;
     const st = pos.has(n) ? stopNear(P(n), n) : n.stop;
     if (!st) continue;
-    tot += Math.min(out.get(n) || 0, pickRate) * giftVal(n) * wishMul(n, st);
+    tot += Math.min(out.get(n) || 0, pickRate(n)) * giftVal(n) * wishMul(n, st);
   }
   return tot;
 }
@@ -415,7 +417,8 @@ function pool() {
   if (!has('plush')) L.push({ must: 1, ic: '🧸', ti: 'Atelier Peluches', de: '🐑 Bergerie (au pâturage) + 🪡 Filature + 🧸 · 🎁 40', k: 'build', add: ['farm', 'spin', 'plush'], nw: 1 });
   else if (!has('train')) L.push({ must: 1, ic: '🚂', ti: 'Atelier Trains', de: '⛏️ Mine (en montagne) + 🔥 Forge + 🚂 · 🎁 120 (veut aussi 🪵)', k: 'build', add: ['mine', 'forge', 'train'], nw: 1 });
   else if (!has('robot')) L.push({ must: 1, ic: '🤖', ti: 'Atelier Robots', de: '🤖 · 🎁 300 · veut ⚙️ + 🧣', k: 'build', add: ['robot'], nw: 1 });
-  L.push({ w: 4, ic: '🦌', ti: 'Renne en plus', de: `Le traîneau du 🎅 va 20 % plus vite (tour en ${f1(lapTime() / 1.2)} s)`, k: 'reindeer' });
+  if (lapTime() > MIN_LAP + 0.01) L.push({ w: 4, ic: '🦌', ti: 'Renne en plus', de: `Le traîneau du 🎅 va 20 % plus vite (tour en ${f1(lapTime() / 1.2)} s)`, k: 'reindeer' });
+  else L.push({ w: 4, ic: '🎒', ti: 'Hotte plus grande', de: 'Le 🎅 ramasse 3 cadeaux de plus par maison à chaque passage', k: 'hotte' });
   if (S.tier < 2) L.push({ w: 3, ic: TIERS[S.tier + 1].e, ti: 'Transport : ' + TIERS[S.tier + 1].n, de: 'Les lutins : ' + TIERS[S.tier].e + ' → ' + TIERS[S.tier + 1].e + ' (bien plus rapides)', k: 'trans' });
   if (freePatch('forest', 'forest')) L.push({ w: 3, ic: '🌲', ti: 'Forêt', de: 'Encore plus de 🪵 (à poser sur une forêt)', k: 'build', add: ['forest'] });
   if (has('farm') && freePatch('pasture', 'farm')) L.push({ w: 3, ic: '🐑', ti: 'Bergerie', de: 'Encore plus de 🧶 (à poser sur un pâturage)', k: 'build', add: ['farm'] });
@@ -425,7 +428,7 @@ function pool() {
   if (cnt('tree') < 2) L.push({ w: 2, ic: '🎄', ti: 'Sapin décoré', de: '+30 % de production aux bâtiments autour de lui', k: 'build', add: ['tree'] });
   if (cnt('woodtoy') < 3 && freeStops() > 0) L.push({ w: 2, ic: '🪀', ti: 'Atelier 🪀 de plus', de: 'Encore des jouets en bois', k: 'build', add: ['woodtoy'] });
   ['plush', 'train', 'robot'].forEach((t) => { if (has(t) && cnt(t) < 3 && freeStops() > 0) L.push({ w: 2, ic: T[t].e, ti: 'Atelier ' + T[t].e + ' de plus', de: T[t].nm + ' : un atelier de plus', k: 'build', add: [t] }); });
-  if (S.chIdx >= 4 && S.santas.length < 2) L.push({ w: 4, ic: '🤶', ti: 'Mère Noël', de: 'Un 2ᵉ traîneau sur la route : les cadeaux sont ramassés 2× plus souvent', k: 'mrs', nw: 1 });
+  if (S.chIdx >= 4 && S.santas.length < 2) L.push({ must: 1, w: 4, ic: '🤶', ti: 'Mère Noël', de: 'Un 2ᵉ traîneau sur la route : les cadeaux sont ramassés 2× plus souvent', k: 'mrs', nw: 1 });
   return L;
 }
 function drawCards() {
@@ -434,11 +437,39 @@ function drawCards() {
   const rest = L.filter((c) => !c.must);
   while (out.length < 3 && rest.length) {
     const tw = rest.reduce((s, c) => s + c.w, 0);
-    let r = Math.random() * tw, i = 0;
+    let r = CRNG() * tw, i = 0;
     for (; i < rest.length - 1; i++) { r -= rest[i].w; if (r <= 0) break; }
     out.push(rest[i]); rest.splice(i, 1);
   }
   return out;
+}
+// gain estimé d'une carte du Chantier (🎁/s), en la posant au meilleur endroit libre
+function cardGain(c) {
+  const base = estimate(new Map());
+  if (c.k === 'reindeer') { S.reindeer *= 1.2; const v = estimate(new Map()); S.reindeer /= 1.2; return v - base; }
+  if (c.k === 'trans') { S.tier++; const v = estimate(new Map()); S.tier--; return v - base; }
+  if (c.k === 'hotte') { S.hotte += 3; const v = estimate(new Map()); S.hotte -= 3; return v - base; }
+  if (c.k === 'mrs') { S.santas.push({ s: 0, who: 'mrs' }); const v = estimate(new Map()); S.santas.pop(); return v - base; }
+  if (c.k !== 'build') return null;
+  const pos = new Map(), taken = new Set();
+  for (const t of c.add) {
+    const f = { id: -1 - pos.size, t, T: T[t], lvl: 1, inTray: true, x: 0, y: 0, why: [] };
+    let cands = [];
+    if (isGift(f)) cands = S.stops.filter((st) => !st.occ && !taken.has(st)).map((st) => ({ x: st.x, y: st.y, st }));
+    else if (f.T.terrain) for (const pa of S.map.patches) { if (pa.kind === f.T.terrain) cands.push({ x: pa.x, y: pa.y }, { x: pa.x + pa.r * 0.4, y: pa.y }, { x: pa.x - pa.r * 0.4, y: pa.y }); }
+    else {
+      const rel = [...live(), ...pos.keys()].filter((o) => related(f, o)).map((o) => pos.get(o) || o);
+      for (const a of rel) for (let k = 0; k < 6; k++) cands.push({ x: a.x + Math.cos(k) * 52, y: a.y + Math.sin(k) * 52 });
+      for (let i = 0; i < rel.length; i++) for (let j = i + 1; j < rel.length; j++) cands.push({ x: (rel[i].x + rel[j].x) / 2, y: (rel[i].y + rel[j].y) / 2 });
+      if (!cands.length) cands.push({ x: 150, y: 228 });
+    }
+    cands = cands.filter((p) => p.x >= MINX && p.x <= MAXX && p.y >= MINY && p.y <= MAXY && !placeError(f, p) && !live().some((o) => dist(o, p) < 36));
+    let best = null, bv = -1e9;
+    for (const p of cands) { pos.set(f, p); const v = estimate(pos); if (v > bv) { bv = v; best = p; } pos.delete(f); }
+    if (!best) return null;
+    pos.set(f, best); if (best.st) taken.add(best.st);
+  }
+  return estimate(pos) - base;
 }
 function openPick() {
   if (!S || !S.pending || S.picking || !S.running) return;
@@ -447,7 +478,9 @@ function openPick() {
   drawCards().forEach((c) => {
     const d = document.createElement('div'); d.className = 'card';
     const icon = c.k === 'build' && ASSETS ? `<img src="${bImg(c.add[c.add.length - 1])}" alt="" class="cimg">` : `<b>${c.ic}</b>`;
-    d.innerHTML = `${icon}<div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${c.de}</div></div>`;
+    let g = null; try { g = cardGain(c); } catch (e) { g = null; }
+    const gain = g == null ? '' : `<span class="gain ${g > 0.5 ? 'up' : g < -0.5 ? 'dn' : ''}">${g > 0.5 ? '≈ +' + fmt(g) : g < -0.5 ? '≈ −' + fmt(-g) : '≈ ±0'} 🎁/s</span>`;
+    d.innerHTML = `${icon}<div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${c.de}</div>${gain}</div>`;
     d.onclick = () => choose(c); C.appendChild(d);
   });
   $('pick').style.display = 'flex';
@@ -457,6 +490,7 @@ function choose(c) {
   if (c.k === 'build') { c.add.forEach((t) => add(t, 0, 0, true)); toast(T[c.add[0]].terrain ? `📦 Dans ta réserve : ${T[c.add[0]].e} se pose seulement sur son terrain (il s'illumine)` : '📦 Dans ta réserve : glisse-les sur la carte quand tu es prêt'); }
   if (c.k === 'trans') { S.tier++; toast(TIERS[S.tier].e + ' ' + TIERS[S.tier].n + ' pour tous les lutins !'); }
   if (c.k === 'reindeer') { S.reindeer *= 1.2; toast(`🦌 Un renne de plus : un tour en ${f1(lapTime())} s`); }
+  if (c.k === 'hotte') { S.hotte += 3; toast('🎒 Hotte plus grande : +3 cadeaux par maison à chaque passage'); }
   if (c.k === 'mrs') { S.santas.push({ s: S.santas[0].s + S.map.routeLen / 2, who: 'mrs', face: 1 }); toast('🤶 La Mère Noël rejoint la tournée !'); }
 }
 
@@ -469,14 +503,14 @@ function produce(n, q) {
 }
 function sim(dt) {
   refreshTal();
-  const L = live(), tr = TIERS[S.tier], B = S.fx.batch, cap = CAP(), gcap = GCAP();
+  const L = live(), tr = TIERS[S.tier], B = S.fx.batch, cap = CAP();
   for (const n of L) {
     const T0 = n.T;
     if (isDeco(n)) continue;
     n.why = neighbourhood(n, L, new Map()).why;
     const cyc = (T0.cyc * (B > 1 ? 2 : 1)) / prodMult(n, L);
     n.maxRate = B / cyc;
-    const myCap = isGift(n) ? gcap : cap;
+    const myCap = isGift(n) ? GCAP(n) : cap;
     let working, starving = false;
     if (T0.kind === 'src') {
       working = n.stock < myCap;
@@ -489,7 +523,7 @@ function sim(dt) {
       if (!n.crafting && n.stock < myCap) { const m = T0.in.find((g) => (n.inv[g] || 0) < B); if (m) { starving = true; n.miss = m; } }
       n.full = ema(n.full, T0.in.every((g) => (n.inv[g] || 0) >= 2 * B) && n.stock < myCap ? 1 : 0, dt);
     }
-    if (isGift(n)) n.wait = ema(n.wait, n.stock >= gcap ? 1 : 0, dt);
+    if (isGift(n)) n.wait = ema(n.wait, n.stock >= GCAP(n) ? 1 : 0, dt);
     n.wk = ema(n.wk, working ? 1 : 0, dt);
     n.st = ema(n.st, starving ? 1 : 0, dt);
   }
@@ -794,7 +828,7 @@ function render() {
   const rateNow = S.hist.reduce((s, x) => s + x[1], 0) / 4;
   if (S.gt > 4) S.peak = Math.max(S.peak, rateNow);
   $('rate').textContent = '≈ +' + fmt(rateNow) + ' 🎁/s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
-  $('wal').textContent = '🌙 Nuit ' + (S.night + 1);
+  $('wal').textContent = S.night < 0 ? '🎯 Défi du jour' : '🌙 Nuit ' + (S.night + 1);
   const m = Math.max(0, Math.ceil(S.time));
   $('timer').textContent = '⏱ ' + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
   const prev = S.chIdx ? chT(S.chIdx - 1) : 0, nx = chT(S.chIdx), fr = Math.min(1, (S.chProg - prev) / (nx - prev));
@@ -841,6 +875,7 @@ function finish(aborted) {
 let bound = false;
 export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
   unlock();
+  CRNG = rng('cards-' + todaySeed());
   await assetsReady;
   sv = $('sv'); Bg = $('bg'); Z = $('zones'); Lk = $('links'); It = $('items'); Nd = $('nodes'); Sl = $('sleighs'); Fx = $('fx');
   Bg.innerHTML = Z.innerHTML = Lk.innerHTML = It.innerHTML = Nd.innerHTML = Sl.innerHTML = Fx.innerHTML = '';
@@ -852,7 +887,7 @@ export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
     tier: fx.startTier, drag: null, moved: false, downP: null, tap: null, timeScale: 1, picking: false,
     hl: null, infoN: null, infoUntil: 0, infoTick: 0, fx, bon: bonusIds, hoCnt: 0, hoNeed: 15, hoToast: 0, hoUntil: -1, miles: new Set(), bumpT: -1,
     upHint: 0, glHint: 0, santaHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, raf: 0,
-    night, goal, win: false, bestWal: fx.cash, santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0, tal: null, syn: new Set(), synFlash: null, talSig: '', stops: map.stops.map((st) => ({ ...st, occ: null })), stopPrev: null,
+    night, goal, win: false, bestWal: fx.cash, hotte: 0, santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0, tal: null, syn: new Set(), synFlash: null, talSig: '', stops: map.stops.map((st) => ({ ...st, occ: null })), stopPrev: null,
   };
   if (!bound) { bindInput(); bound = true; }
   drawMap();

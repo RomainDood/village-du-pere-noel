@@ -162,3 +162,13 @@ h2 { margin: 8px 14px 6px; font-size: 15px; }
 .snd { cursor: pointer; margin-left: 6px; }
 .e-stars { font-size: 30px; letter-spacing: 4px; margin: 2px 0 4px; }
 .e-stars .off { filter: grayscale(1); opacity: .35; }
+
+.card .gain { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 900; border-radius: 8px; padding: 1px 7px; background: #0003; }
+.card .gain.up { background: #2e7d32; color: #fff; }
+.card .gain.dn { background: #a93249; color: #fff; }
+.nights { display: flex; gap: 6px; overflow-x: auto; padding: 2px 14px 8px; }
+.night { flex: 0 0 auto; min-width: 56px; border-radius: 12px; padding: 5px 6px; text-align: center; background: #ffffff14; border: 1.5px dashed #fff2d655; font-size: 12px; font-weight: 700; cursor: pointer; }
+.night small { display: block; font-size: 10px; letter-spacing: 1px; }
+.night.sel { background: #e4b85e; color: #4a2c12; border-color: #fff8e7; }
+.night.daily { background: #a93249; }
+.night.daily.sel { background: #fff2d6; color: #a93249; }
