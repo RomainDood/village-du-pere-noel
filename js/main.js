@@ -1,0 +1,113 @@
+// Écrans hors partie : préparation (3 bonus), boutique, fin de partie. Sauvegarde locale.
+import { BONUSES, STARTER, COMBOS, CHALLENGES } from './data.js';
+import { startRun, fmt } from './game.js';
+
+const KEY = 'village-pere-noel/meta/v1';
+const $ = (id) => document.getElementById(id);
+const B = (id) => BONUSES.find((b) => b.id === id);
+
+function load() {
+  try {
+    const m = JSON.parse(localStorage.getItem(KEY));
+    if (m && Array.isArray(m.owned)) return m;
+  } catch (e) { /* sauvegarde illisible : on repart de zéro */ }
+  return { cookies: 0, owned: [...STARTER], picked: [...STARTER], best: 0, runs: 0 };
+}
+const meta = load();
+const save = () => localStorage.setItem(KEY, JSON.stringify(meta));
+
+function show(id) {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === id));
+}
+
+const desc = (b) => `<span class="upd">▲ ${b.up}</span>${b.dn ? `<br><span class="dnd">▼ ${b.dn}</span>` : ''}`;
+
+// ---------- préparation
+function drawPrep() {
+  meta.picked = meta.picked.filter((id) => meta.owned.includes(id)).slice(0, 3);
+  $('cookies').textContent = '🍪 ' + meta.cookies;
+  $('best').textContent = meta.best ? '🏆 Record : ⭐ ' + fmt(meta.best) : '🏆 Pas encore de record';
+  $('slots').innerHTML = [0, 1, 2].map((i) => {
+    const b = meta.picked[i] && B(meta.picked[i]);
+    return `<div class="slot ${b ? 'f' : ''}" data-i="${i}">${b ? b.e + '<small>' + b.n + '</small>' : '+'}</div>`;
+  }).join('');
+  document.querySelectorAll('.slot').forEach((s) => { s.onclick = () => { meta.picked.splice(+s.dataset.i, 1); save(); drawPrep(); }; });
+  const cs = COMBOS.filter((c) => c.i.every((x) => meta.picked.includes(x)));
+  const sy = $('syn');
+  if (cs.length) { sy.className = 'syn on'; sy.innerHTML = cs.map((c) => `🔗 COMBO « ${c.n} » : ${c.d}`).join('<br>'); }
+  else {
+    const near = COMBOS.find((c) => c.i.some((x) => meta.picked.includes(x)) && c.i.some((x) => !meta.picked.includes(x) && meta.owned.includes(x)));
+    sy.className = 'syn';
+    sy.innerHTML = near ? `💡 Astuce : ${near.i.map((x) => B(x).e).join(' + ')} forment un combo…` : 'Choisis 3 bonus. Certaines associations forment des combos 🔗';
+  }
+  $('nOwn').textContent = meta.owned.length + ' / ' + BONUSES.length;
+  $('own').innerHTML = BONUSES.filter((b) => meta.owned.includes(b.id)).map((b) =>
+    `<div class="it ${meta.picked.includes(b.id) ? 'sel' : ''}" data-id="${b.id}"><span class="e">${b.e}</span><div><b>${b.n}</b><br>${desc(b)}</div></div>`).join('')
+    + (meta.owned.length < BONUSES.length ? `<div class="it more" id="toShop2">🔒 ${BONUSES.length - meta.owned.length} autres bonus à la boutique 🧁</div>` : '');
+  document.querySelectorAll('#own .it[data-id]').forEach((e) => {
+    e.onclick = () => {
+      const id = e.dataset.id;
+      if (meta.picked.includes(id)) meta.picked = meta.picked.filter((x) => x !== id);
+      else if (meta.picked.length < 3) meta.picked.push(id);
+      else meta.picked[2] = id;
+      save(); drawPrep();
+    };
+  });
+  const s2 = $('toShop2'); if (s2) s2.onclick = openShop;
+  const ok = meta.picked.length === 3;
+  $('play').className = 'go' + (ok ? '' : ' dis');
+  $('play').textContent = ok ? '▶️ Lancer (1:30)' : `Choisis encore ${3 - meta.picked.length} bonus`;
+}
+
+// ---------- boutique
+function openShop() { drawShop(); show('scr-shop'); }
+function drawShop() {
+  $('cookies2').textContent = '🍪 ' + meta.cookies;
+  $('shop').innerHTML = BONUSES.filter((b) => b.p > 0).map((b) => {
+    const o = meta.owned.includes(b.id);
+    return `<div class="it" data-id="${b.id}"><span class="e">${b.e}</span><div><b>${b.n}</b><br>${desc(b)}</div>${o ? '<span class="own">✓</span>' : `<span class="price ${meta.cookies >= b.p ? '' : 'no'}">${b.p} 🍪</span>`}</div>`;
+  }).join('');
+  document.querySelectorAll('#shop .it').forEach((e) => {
+    e.onclick = () => {
+      const b = B(e.dataset.id);
+      if (meta.owned.includes(b.id) || meta.cookies < b.p) return;
+      meta.cookies -= b.p; meta.owned.push(b.id); save(); drawShop();
+    };
+  });
+}
+
+// ---------- partie et fin
+function play() {
+  if (meta.picked.length !== 3) return;
+  show('scr-game');
+  startRun([...meta.picked], onEnd);
+}
+function onEnd(res) {
+  if (res.aborted) { drawPrep(); show('scr-prep'); return; }
+  const rows = [['Tournée terminée', 10], ['Score (1 🍪 / 200 ⭐)', Math.floor(res.score / 200)]];
+  const record = res.score > meta.best;
+  if (record) rows.push(['🆕 Record personnel !', 10]);
+  for (const c of CHALLENGES) if (c.ok(res)) rows.push(['🏅 ' + c.n, c.r]);
+  const total = rows.reduce((s, r) => s + r[1], 0);
+  meta.cookies += total; meta.runs++; if (record) meta.best = res.score; save();
+  $('endScore').textContent = '⭐ ' + fmt(res.score);
+  $('endBon').textContent = 'avec ' + res.bonuses.map((x) => B(x).e).join(' ');
+  $('endRows').innerHTML = rows.map((r) => `<div class="rw"><span>${r[0]}</span><b>+${r[1]} 🍪</b></div>`).join('')
+    + `<div class="rw tot"><span>Total</span><b>+${total} 🍪</b></div>`;
+  const afford = BONUSES.filter((b) => !meta.owned.includes(b.id) && b.p > 0 && b.p <= meta.cookies);
+  $('endAfford').innerHTML = afford.length ? `🧁 Tu peux t'offrir ${afford.slice(0, 3).map((b) => `<b>${b.e} ${b.n}</b>`).join(', ')} !` : `🍪 ${meta.cookies} biscuits en poche`;
+  $('endChal').innerHTML = CHALLENGES.map((c) => `<span class="${c.ok(res) ? 'ok' : ''}">${c.ok(res) ? '✅' : '⬜'} ${c.n} (+${c.r})</span>`).join('');
+  show('scr-end');
+}
+
+$('play').onclick = play;
+$('toShop').onclick = openShop;
+$('backPrep').onclick = () => { drawPrep(); show('scr-prep'); };
+$('endShop').onclick = openShop;
+$('endAgain').onclick = () => { drawPrep(); show('scr-prep'); };
+$('reset').onclick = () => {
+  if (!confirm('Effacer ta progression (biscuits, bonus achetés, record) ?')) return;
+  localStorage.removeItem(KEY); location.reload();
+};
+drawPrep();
+show('scr-prep');

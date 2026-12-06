@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f2a44">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Village du Père Noël">
+<title>🎅 Village du Père Noël</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎅</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <section id="scr-prep" class="screen">
+    <div class="hd"><h1>🎅 Village du Père Noël</h1><span class="pill" id="cookies">🍪 0</span></div>
+    <div class="sub" id="best"></div>
+    <h2>🎒 Choisis tes 3 bonus</h2>
+    <div class="slots" id="slots"></div>
+    <div class="syn" id="syn"></div>
+    <div class="lt">Ta collection (<b id="nOwn"></b>)</div>
+    <div class="list" id="own"></div>
+    <div class="row2"><div class="go brown" id="toShop">🧁 Boutique</div><div class="go" id="play">▶️ Lancer</div></div>
+    <div class="reset" id="reset">Effacer ma progression</div>
+  </section>
+
+  <section id="scr-shop" class="screen shop">
+    <div class="hd"><h1>🧁 Boutique du lutin</h1><span class="pill" id="cookies2">🍪 0</span></div>
+    <div class="sub">Les 🍪 se gagnent en finissant des tournées. Les bonus achetés rejoignent ta collection pour toujours.</div>
+    <div class="list" id="shop"></div>
+    <div class="go brown" id="backPrep">⬅️ Retour</div>
+  </section>
+
+  <section id="scr-game" class="screen game">
+    <div class="hud"><span class="pill" id="tier"></span><span class="pill wal" id="wal">🎁 0</span><span class="pill timer" id="timer">⏱ 1:30</span><span class="pill quit" id="quit">✖</span></div>
+    <div id="score">⭐ 0</div><div id="rate">&nbsp;</div>
+    <svg id="sv" viewBox="0 0 300 470" preserveAspectRatio="xMidYMid meet">
+      <rect x="2" y="422" width="296" height="46" rx="12" fill="#0007" stroke="#ffffff22"/>
+      <text x="150" y="449" text-anchor="middle" font-size="10" fill="#ffffff55" id="trayTxt">Réserve (vide) : les nouveaux bâtiments arrivent ici</text>
+      <g id="zones"></g><g id="links"></g><g id="items"></g><g id="nodes"></g><g id="fx"></g>
+    </svg>
+    <div class="bottom">
+      <div class="side"><div class="lbl">Tes bonus</div><div id="actBon" class="actBon"></div></div>
+      <div id="cbtn"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="42" fill="none" stroke="#0008" stroke-width="7"/><circle id="gring" cx="46" cy="46" r="42" fill="none" stroke="#ff9800" stroke-width="7" stroke-linecap="round" transform="rotate(-90 46 46)" stroke-dasharray="0 264"/></svg><div id="gcore">🔨<small id="glab">0 %</small></div><div id="gcount">0</div></div>
+      <div class="side"><div class="lbl">Chantier</div><div class="hint">se remplit à chaque cadeau livré</div></div>
+    </div>
+    <div id="info"></div>
+    <div id="toast"></div>
+    <div class="ov" id="pick"><div class="ptitle">🔨 Chantier : choisis un bâtiment</div><div id="cards"></div><div class="psub">⏳ Le temps est ralenti</div></div>
+  </section>
+
+  <section id="scr-end" class="screen">
+    <div style="height:28px"></div>
+    <div class="center">🎅 Ho ho ho ! Fin de la tournée !</div>
+    <div class="big" id="endScore">⭐ 0</div>
+    <div class="center sub" id="endBon"></div>
+    <div id="endRows"></div>
+    <div class="chal" id="endChal"></div>
+    <div class="afford" id="endAfford"></div>
+    <div class="row2"><div class="go brown" id="endShop">🧁 Boutique</div><div class="go" id="endAgain">🔁 Rejouer</div></div>
+  </section>
+
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
