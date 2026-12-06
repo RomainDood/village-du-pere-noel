@@ -98,7 +98,7 @@ h2 { margin: 8px 14px 6px; font-size: 15px; }
 #score { font-size: 21px; color: #ffd54f; text-align: center; font-weight: 900; margin-top: 2px; }
 #rate { font-size: 11px; text-align: center; color: #a5d6a7; font-weight: 700; }
 #sv { display: block; flex: 1; min-height: 0; width: 100%; touch-action: none; }
-#sv text { font-family: system-ui, -apple-system, sans-serif; }
+#sv text { font-family: 'Fredoka', system-ui, -apple-system, sans-serif; }
 .nd { cursor: grab; }
 .bottom { height: 108px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; flex: 0 0 auto; }
 .side { width: 96px; text-align: center; font-size: 10px; font-weight: 700; opacity: .85; }
@@ -145,7 +145,7 @@ h2 { margin: 8px 14px 6px; font-size: 15px; }
 #sv .patch.glow { animation: patchGlow 0.9s ease-in-out infinite alternate; }
 @keyframes patchGlow { to { filter: brightness(1.35) drop-shadow(0 0 6px #fff8e7); } }
 #sv { overflow: visible; }
-#toast { top: calc(env(safe-area-inset-top) + 104px) !important; }
+#toast { top: auto !important; bottom: calc(env(safe-area-inset-bottom) + 116px); font-size: 13px; }
 
 #info .tal { margin-top: 6px; padding: 6px 8px; border: 1.5px dashed #c9a46a; border-radius: 10px; background: #fff7e0; font-size: 12.5px; line-height: 1.45; }
 #endStats .st.syn { grid-column: 1 / -1; }

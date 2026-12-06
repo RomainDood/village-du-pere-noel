@@ -4,7 +4,7 @@
 * { font-family:'Fredoka',system-ui,sans-serif; }
 html,body { background:#10283b; }
 #app { background-color:var(--felt); background-image:radial-gradient(ellipse at 18% 19%,#ffffff0d 0 1px,transparent 2px),radial-gradient(ellipse at 72% 56%,#b4d7e10a 0 1px,transparent 2px),radial-gradient(ellipse at 50% 0%,#315873 0%,#193950 52%,#102b40 100%); background-size:17px 19px,23px 27px,100% 100%; }
-#app:before { content:"✳　　✧　　　 ✳　　　✧　　 ✳"; position:absolute; inset:12% 0 auto; color:#d5e8e51a; font-size:22px; letter-spacing:10px; text-align:center; pointer-events:none; }
+#app:before { content:none; position:absolute; inset:12% 0 auto; color:#d5e8e51a; font-size:22px; letter-spacing:10px; text-align:center; pointer-events:none; }
 .screen { color:var(--ink); }
 .shop { background-color:#754a35; background-image:radial-gradient(#fff2d20b 1px,transparent 1.5px),linear-gradient(145deg,#80573d,#553729); background-size:13px 15px,100% 100%; }
 .hd { padding-top:calc(14px + env(safe-area-inset-top)); }
@@ -57,12 +57,16 @@ h2 { font-size:17px; }
 #gcore:after { content:''; position:absolute; inset:24px; border-radius:50%; background:radial-gradient(circle,#684434 0 2px,transparent 2.7px) 0 0/100% 100%; box-shadow:0 0 0 0 transparent; outline:0; }
 #cbtn:before { content:''; position:absolute; z-index:2; inset:29px; pointer-events:none; background:radial-gradient(circle at 0 0,#694534 0 2px,transparent 3px),radial-gradient(circle at 100% 0,#694534 0 2px,transparent 3px),radial-gradient(circle at 0 100%,#694534 0 2px,transparent 3px),radial-gradient(circle at 100% 100%,#694534 0 2px,transparent 3px); }
 #cbtn.on #gcore { background:#d1813f; }
-#gring { stroke:#f1ce7b; }
+#gring { stroke:#f1ce7b; filter:drop-shadow(0 0 2px #fff2d6); }
 #info { background:#fff1d6; color:#443528; border:2px solid #fff9e9; box-shadow:0 5px 0 #49362688; }
-#toast { background:#9b3449; border:1px dashed #ffe8c4; box-shadow:0 4px 0 #542637; }
+#toast { background:#fff2d6; color:#5a2a1e; border:1.5px dashed #a93249; box-shadow:0 4px 0 #49362688; }
 .ov { background:#081a29d9; }
 .ptitle { color:#ffe293; }
 .card { min-height:70px; background:#9a5c42; border:2px solid #f3d9ac; border-radius:14px; box-shadow:inset 0 0 0 3px #ffffff15,0 4px 0 #492d28; position:relative; }
 .card:after { content:''; position:absolute; inset:4px; border:1px dashed #fff0d2aa; border-radius:9px; pointer-events:none; }
 .card .tag { background:#e8c674; }
 @media (max-height:740px) { .slots .slot { height:66px; min-height:66px; } .e-hero { padding:7px; } }
+
+/* contraste (fin de partie, boutique) */
+.blk .upd, .es-it .upd { color:#2f6b45; } .blk .dnd, .es-it .dnd { color:#a93249; }
+.price.no { opacity:1; color:#d9b99a; background:#4e3326; border-style:dotted; }

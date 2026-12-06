@@ -20,7 +20,8 @@ const MIN_LAP = 2.5; // le traîneau ne fait jamais un tour en moins de 2,5 s
 const CAPS = { santa: 2, src: 2.5, trans: 2.5, val: 2, toy: 2.5, ch: 3 };
 const RIVER_MUL = 2.5; // trajet qui traverse la rivière hors d'un pont
 const COL = { ok: '#7bd389', starve: '#e85a5a', heat: '#ff8a50', jam: '#ffa726', idle: '#b0a99f', sur: '#9e9e9e', full: '#ffd54f', gl: '#ff3d57', far: '#e85a5a', wait: '#ffa726', noise: '#ff8a50' };
-const LCOL = { full: '#ffe082', sur: '#e0e0e0', jam: '#ffcc80', gl: '#ffb3b3', starve: '#ffb3b3', far: '#ffb3b3', wait: '#ffcc80', heat: '#ffccbc', noise: '#ffccbc' };
+const LCOL = { gl: '#a93249', starve: '#a93249', far: '#a93249', wait: '#9a5a12', heat: '#a8431a', noise: '#a8431a', jam: '#9a5a12' };
+const LAB_SHOWN = ['gl', 'far', 'wait', 'starve', 'heat', 'noise', 'jam']; // les états « ok/à fond/en trop » passent seulement par la couleur de l'anneau
 
 const $ = (id) => document.getElementById(id);
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -237,8 +238,8 @@ function add(t, x, y, tray) {
   el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11, 'font-weight': 900, fill: '#fff' }, ub).textContent = '⬆';
   n.upc = el('text', { y: 20, 'text-anchor': 'middle', 'font-size': 8, 'font-weight': 900, fill: '#c8e6c9', stroke: '#1b3a1b', 'stroke-width': 0.4, 'paint-order': 'stroke' }, n.up);
   n.labg = el('g', { transform: 'translate(0,45)' }, n.g);
-  n.labr = el('rect', { x: -32, y: -7.5, width: 64, height: 15, rx: 7.5, fill: '#2a1c14cc' }, n.labg);
-  n.lab = el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 9.5, 'font-weight': 800, fill: '#fff' }, n.labg);
+  n.labr = el('rect', { x: -32, y: -8, width: 64, height: 16, rx: 5, fill: '#fff2d6', stroke: '#a93249', 'stroke-width': 1.2, 'stroke-dasharray': '3 2' }, n.labg);
+  n.lab = el('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 10, 'font-weight': 700, fill: '#7a2433' }, n.labg);
   n.g.addEventListener('pointerdown', (e) => {
     if (!S || !S.running) return;
     e.stopPropagation(); S.drag = n; S.moved = false; S.downP = pt(e);
@@ -336,8 +337,9 @@ function confetti(n) {
   }
 }
 function toast(m) {
+  if (S && S.infoN) return;
   const t = $('toast'); t.textContent = m; t.style.opacity = 1;
-  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 4200);
+  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 3200);
 }
 
 // ---------- diagnostic des goulots
@@ -371,7 +373,7 @@ function diag(n, L, depth = 0, path = []) {
   if (n.wk > 0.75) return { path, root: n, why: `⚡ ${n.T.e} tourne à fond`, fix: upTxt(n), kind: 'self' };
   return { path, root: null, why: 'tout va bien 👍', fix: '' };
 }
-function showInfo(n) { if (!S || !S.nodes.includes(n) || n.inTray) return; S.infoN = n; S.infoUntil = performance.now() + 6000; renderInfo(); }
+function showInfo(n) { if (!S || !S.nodes.includes(n) || n.inTray) return; $('toast').style.opacity = 0; S.infoN = n; S.infoUntil = performance.now() + 6000; renderInfo(); }
 function hideInfo() { if (!S) return; S.infoN = null; S.hl = null; $('info').style.display = 'none'; }
 function renderInfo() {
   const n = S.infoN;
@@ -706,11 +708,12 @@ function render() {
   for (const st of S.stops) {
     const ox = st.x - 150, oy = st.y - 228, ol = Math.hypot(ox, oy) || 1, ux = ox / ol, uy = oy / ol;
     if (st.wish) {
-      const wx = Math.max(24, Math.min(276, st.x + ux * 34)), wy = Math.max(14, Math.min(MAPH - 12, st.y + uy * 34)), ok = st.occ && st.occ.t === st.wish;
-      h += `<g transform="translate(${wx} ${wy})" opacity="${dragGift && dragGift.t !== st.wish ? 0.4 : 1}"><rect x="-21" y="-11" width="42" height="22" rx="11" fill="${ok ? '#2e7d32' : '#fff2d6'}" stroke="${ok ? '#c8e6c9' : '#a93249'}" stroke-width="1.6" stroke-dasharray="3 2"/>${ASSETS ? `<image href="${bImg(st.wish)}" x="-19" y="-9" width="18" height="18"/>` : `<text x="-10" text-anchor="middle" dominant-baseline="central" font-size="12">${T[st.wish].e}</text>`}<text x="9" text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="900" fill="${ok ? '#fff' : '#a93249'}">${ok ? '✓×2' : '×2'}</text></g>`;
+      const wx = Math.max(24, Math.min(276, st.x + ux * 38)), wy = Math.max(16, Math.min(MAPH - 14, st.y + uy * 38)), ok = st.occ && st.occ.t === st.wish;
+      h += `<g transform="translate(${wx} ${wy})" opacity="${dragGift && dragGift.t !== st.wish ? 0.4 : 1}"><rect x="-25" y="-14" width="50" height="28" rx="14" fill="${ok ? '#2e7d32' : '#fff2d6'}" stroke="${ok ? '#c8e6c9' : '#a93249'}" stroke-width="1.6" stroke-dasharray="3 2"/>${ASSETS ? `<image href="${bImg(st.wish)}" x="-23" y="-12" width="24" height="24"/>` : `<text x="-10" text-anchor="middle" dominant-baseline="central" font-size="12">${T[st.wish].e}</text>`}<text x="12" text-anchor="middle" dominant-baseline="central" font-size="11" font-weight="900" fill="${ok ? '#fff' : '#a93249'}">${ok ? '✓×2' : '×2'}</text></g>`;
     }
     if (S.stopPrev && S.stopPrev.has(st)) {
       const v = S.stopPrev.get(st), isBest = st === bestSt && v > 0.5, lbl = (v >= 0 ? '+' : '−') + fmt(Math.abs(v));
+      if (Math.abs(v) < 0.5 && st !== snap) continue;
       const bx = Math.max(26, Math.min(274, st.x - ux * 32)), by = Math.max(14, Math.min(MAPH - 12, st.y - uy * 32));
       h += `<circle cx="${st.x}" cy="${st.y}" r="${st === snap ? 27 : 21}" fill="${isBest ? '#ffd54f55' : '#ffffff22'}" stroke="${st === snap ? '#fff' : isBest ? '#ffd54f' : '#fff8e7'}" stroke-width="${st === snap ? 3 : 2}" stroke-dasharray="4 3"/>`;
       h += `<g transform="translate(${bx} ${by})"><rect x="-25" y="-10" width="50" height="20" rx="10" fill="${isBest ? '#e4b85e' : v > 0.5 ? '#2e7d32' : v < -0.5 ? '#a93249' : '#6d5d52'}" stroke="#fff8e7" stroke-width="1.2"/><text text-anchor="middle" dominant-baseline="central" font-size="10" font-weight="900" fill="${isBest ? '#4a2c12' : '#fff'}">${isBest ? '★ ' : ''}${lbl}</text></g>`;
@@ -763,7 +766,7 @@ function render() {
     n.lv.style.display = n.lvl > 1 ? '' : 'none'; n.lvt.textContent = n.lvl;
     const cu = canUp(n);
     n.up.style.display = cu ? '' : 'none';
-    if (cu) n.upc.textContent = fmt(cost(n)) + '🎁';
+    n.upc.style.display = 'none'; // le prix est dans la fiche (toucher le bâtiment)
     // pile de cadeaux qui attendent le Père Noël
     if (isGift(n)) {
       const k = Math.min(6, Math.floor(n.stock / S.fx.batch));
@@ -771,8 +774,9 @@ function render() {
     }
     if (map) {
       const [lab, st] = status(n, L);
-      n.labg.style.display = lab ? '' : 'none';
-      if (lab) { n.lab.textContent = lab; n.lab.setAttribute('fill', LCOL[st] || '#fff'); n.labr.setAttribute('width', lab.length * 5.6 + 14); n.labr.setAttribute('x', -(lab.length * 5.6 + 14) / 2); }
+      const showLab = lab && LAB_SHOWN.includes(st);
+      n.labg.style.display = showLab ? '' : 'none';
+      if (showLab) { n.lab.textContent = lab; n.lab.setAttribute('fill', LCOL[st] || '#7a2433'); n.labr.setAttribute('stroke', LCOL[st] || '#a93249'); n.labr.setAttribute('width', lab.length * 5.8 + 14); n.labr.setAttribute('x', -(lab.length * 5.8 + 14) / 2); }
       const pr = isDeco(n) ? 0 : st === 'full' || st === 'wait' ? 1 : n.crafting ? n.prog : 0;
       n.ring.setAttribute('stroke-dasharray', `${pr * C} ${C}`); n.ring.setAttribute('stroke', COL[st] || '#7bd389');
       if (n.ef) { const e = n.wk; n.ef.setAttribute('width', 32 * e); n.ef.setAttribute('fill', e > 0.75 ? '#7bd389' : e > 0.4 ? '#ffb74d' : '#e85a5a'); n.eb.style.display = n.ef.style.display = ''; }
@@ -800,7 +804,7 @@ function render() {
   $('glab').textContent = S.pending ? 'OUVRIR' : Math.floor(fr * 100) + ' %';
   $('tier').textContent = TIERS[S.tier].e + ' ' + TIERS[S.tier].n;
   const su = $('santaUp'), maxed = S.santaLvl >= SANTA_MAXL;
-  su.classList.toggle('can', !maxed && S.wallet >= santaCost());
+  su.classList.toggle('can', !maxed && S.wallet >= santaCost() && !S.pending);
   $('santaLvl').textContent = maxed ? 'max' : 'niv. ' + S.santaLvl;
   $('santaCost').textContent = maxed ? `tour ${f1(lapTime())} s` : `⬆ ${fmt(santaCost())} 🎁`;
 }
