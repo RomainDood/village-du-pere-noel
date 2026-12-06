@@ -1,7 +1,10 @@
 // Version « Atelier » : rien à positionner. Chaque chaîne de fabrication est une carte en patchwork,
 // le 🎅 fait sa tournée sur un ruban et passe devant la maison de chaque ligne.
 // Mêmes règles d'économie que la carte : objectif de 🎁, améliorations payées en 🎁, Chantier, talents et synergies.
-import { TYPES as T, BONUSES, TALENTS, SYNERGIES, SECRET } from './data.js';
+import { TYPES as T0, BONUSES, TALENTS, SYNERGIES, SECRET } from './data.js';
+// Ressource commune : chaque cadeau a besoin d'un 🎀 ruban, fabriqué par un seul atelier d'Emballage partagé par toutes les bandes.
+const T = { ...T0, wrap: { e: '🎀', nm: 'Emballage', kind: 'src', out: 'ruban', cyc: 0.55, cost: 45, grow: 2.2, col: '#7b4fa3' } };
+for (const g of ['woodtoy', 'plush', 'train', 'robot']) T[g] = { ...T0[g], in: [...T0[g].in, 'ruban'] };
 import { rng } from './map.js';
 import { ding, chime, buy, unlock } from './sfx.js';
 
@@ -34,7 +37,9 @@ const chT = (i) => (i < CH.length ? CH[i] : CH[CH.length - 1] + 250 * (i - CH.le
 const LAP0 = 10, MIN_LAP = 3, SANTA_MAXL = 6;
 const CAPS = { santa: 1.6, src: 2, trans: 2, val: 1.6, toy: 2, ch: 2 };
 const GIFTS = ['woodtoy', 'plush', 'train', 'robot'];
-const GE = { bois: '🪵', laine: '🧶', minerai: '🪨', tissu: '🧣', pieces: '⚙️' };
+const GE = { bois: '🪵', laine: '🧶', minerai: '🪨', tissu: '🧣', pieces: '⚙️', ruban: '🎀' };
+// ressources partagées entre plusieurs bandes, affichées dans la « Réserve commune »
+const SHARED = [['ruban', 'wrap'], ['bois', 'forest'], ['tissu', 'spin'], ['pieces', 'forge']];
 const LINES = [
   { id: 'woodtoy', nm: 'Jouets en bois', chain: ['forest', 'woodtoy'], fab: 'f-wood' },
   { id: 'plush', nm: 'Peluches', chain: ['farm', 'spin', 'plush'], fab: 'f-plush' },
@@ -190,7 +195,7 @@ function pool() {
   const L = [], has = (t) => !!S.b[t];
   if (lapTime() > MIN_LAP + 0.01) L.push({ w: 4, ic: '🦌', ti: 'Renne en plus', de: `Le 🎅 va 20 % plus vite (tour en ${f1(Math.max(MIN_LAP, lapTime() / 1.2))} s)`, k: 'reindeer' });
   else L.push({ w: 4, ic: '🎒', ti: 'Hotte plus grande', de: 'Le 🎅 ramasse 3 cadeaux de plus par atelier', k: 'hotte' });
-  for (const t of ['forest', 'farm', 'mine', 'spin', 'forge', 'woodtoy', 'plush', 'train', 'robot']) {
+  for (const t of ['wrap', 'forest', 'farm', 'mine', 'spin', 'forge', 'woodtoy', 'plush', 'train', 'robot']) {
     const n = S.b[t]; if (!n || n.cnt >= 3) continue;
     L.push({ w: T[t].kind === 'gift' ? 2 : 3, ic: t, ti: `${T[t].nm} ×${n.cnt + 1}`, de: `Un ${T[t].e} de plus : sa production ${n.cnt === 1 ? 'double' : 'augmente de moitié'}`, k: 'cnt', t });
   }
@@ -293,13 +298,15 @@ function build() {
   R.innerHTML = '<div class="ribbon"></div>' + houses.map((l, i) => `<div class="house" style="left:${((i + 0.5) / houses.length) * 100}%"><img src="assets/b/${l.id}.svg" alt=""><span class="hs"></span><span class="hw">💌×2</span></div>`).join('')
     + Array.from({ length: S.santas }, (_, k) => `<img class="sleigh" data-k="${k}" src="assets/${k ? 'mrs' : 'santa'}.svg" alt="">`).join('');
   const box = $('lines');
-  box.innerHTML = LINES.map((l) => {
+  const common = `<div class="line common f-wrap"><div class="lh"><b>🎀 Réserve commune</b><span class="ldiag" id="cdiag"></span></div><div class="lb cb">${nodeHTML('wrap')}<div class="pools">${SHARED.map(([g, t]) => `<div class="pool" data-pool="${g}"><span class="pe">${GE[g]}</span><span class="pb"><i></i></span><span class="pt"></span></div>`).join('')}</div></div></div>`;
+  box.innerHTML = common + LINES.map((l) => {
     if (!S.b[l.id]) return `<div class="line locked ${l.fab}" data-buy="${l.id}"><img src="assets/b/${l.id}.svg" alt=""><div class="lk"><b>${l.nm}</b><small>${l.chain.map((t) => T[t].e).join(' → ')} · 🎁 ${T[l.id].val} pièce</small></div><span class="lbuy"></span></div>`;
     let body = '';
     if (l.ext) body += `<div class="ext">${l.ext.map(([g, from]) => `<span class="chip" data-g="${g}">${GE[g]} <small>de ${T[from].e}</small><i></i></span>`).join('')}</div><div class="th" data-th="ext-${l.id}"></div>`;
     l.chain.forEach((t, i) => { if (i) body += `<div class="th" data-th="${l.chain[i - 1]}"></div>`; body += nodeHTML(t); });
     return `<div class="line ${l.fab}" data-line="${l.id}"><div class="lh"><b>${T[l.id].e} ${l.nm}</b><span class="ldiag"></span><span class="lrate"></span></div><div class="lb">${body}<div class="th" data-th="${l.id}"></div><div class="pile" data-pile="${l.id}"></div></div></div>`;
   }).join('');
+  box.classList.toggle('many', LINES.filter((l) => S.b[l.id]).length >= 3);
   box.querySelectorAll('.bn').forEach((b) => { b.onclick = () => tryUp(b.dataset.t); });
   box.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyLine(b.dataset.buy); });
   S.threads = {};
@@ -380,6 +387,25 @@ function render(dt) {
   });
   $('santaUp').classList.toggle('gl', santaGl);
   $('santaUp').classList.toggle('target', !!best && best.k === 'santa' && !finish);
+  // réserve commune : production vs besoins de chaque ressource partagée
+  {
+    const B = Object.keys(S.b);
+    let worst = null;
+    document.querySelectorAll('[data-pool]').forEach((el) => {
+      const g = el.dataset.pool, prod = B.filter((t) => T[t].out === g).reduce((a, t) => a + (F.out[t] || 0), 0);
+      const need = B.filter((t) => T[t].in && T[t].in.includes(g)).reduce((a, t) => a + F.cap[t], 0);
+      const users = B.filter((t) => T[t].in && T[t].in.includes(g));
+      el.style.display = prod || need ? '' : 'none';
+      const r = need ? prod / need : 1;
+      el.querySelector('i').style.width = Math.min(100, r * 100) + '%';
+      el.classList.toggle('low', r < 0.9); el.classList.toggle('over', r > 1.3);
+      const txt = `${f1(prod)}/${f1(need)}`; el.title = `${GE[g]} : ${f1(prod)}/s produits, ${f1(need)}/s demandés par ${users.map((t) => T[t].e).join(' ')}`;
+      const pt = el.querySelector('.pt'); if (pt.textContent !== txt) pt.textContent = txt;
+      if (need && r < 0.9 && (!worst || r < worst.r)) worst = { g, r, users };
+    });
+    const cd = $('cdiag');
+    if (cd) { const t = worst ? `⚠️ pas assez de ${GE[worst.g]} pour ${worst.users.length} ateliers` : '✅ assez pour tout le monde'; if (cd.textContent !== t) cd.textContent = t; cd.className = 'ldiag ' + (worst ? 'gl' : 'full'); }
+  }
   document.querySelectorAll('[data-buy]').forEach((el) => {
     const id = el.dataset.buy, c = LINE_COST[id], g = (S.lineGains || {})[id], ok = lineOk(id), can = ok && S.wallet >= c;
     const h = !ok ? `🔒 d'abord ${T[LINE_NEED[id]].e}` : `🔨 ${fmt(c)} 🎁${g > 0.5 ? `<small>+${fmt(g)}/s</small>` : ''}`;
@@ -474,7 +500,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
     wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, dirty: true, last: performance.now(), toastT: 0, raf: 0,
   };
-  for (const t of ['forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
+  for (const t of ['wrap', 'forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
   refreshTalQuiet();
   if (!bound) {
     bound = true;

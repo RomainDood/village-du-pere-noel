@@ -208,3 +208,42 @@
 .line.locked.can .lbuy { background: #2e7d32; color: #fff; border: 1px dashed #c8e6c9; }
 .line.locked.best { box-shadow: 0 0 0 3px #e4b85e, 0 0 14px #e4b85e88; }
 .line.locked.best .lbuy { background: #e4b85e; color: #4a2c12; }
+
+/* réserve commune */
+.f-wrap { background: #6b4a8a; background-image: repeating-linear-gradient(-45deg, #ffffff10 0 6px, transparent 6px 12px); }
+.line.common .cb { gap: 10px; padding: 8px 0 12px; }
+.pools { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+.pool { display: grid; grid-template-columns: 20px 1fr; grid-template-rows: auto auto; align-items: center; column-gap: 4px; font-size: 10.5px; font-weight: 700; }
+.pool .pe { grid-row: 1 / 3; font-size: 16px; }
+.pool .pb { height: 7px; border-radius: 4px; background: #0005; overflow: hidden; border: 1px dashed #fff8e766; }
+.pool .pb i { display: block; height: 100%; background: #7bd389; }
+.pool.low .pb i { background: #ff5a6e; }
+.pool.over .pb i { background: #ffc65c; }
+.pool .pt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .9; }
+.pool.low .pt { color: #ffd0d6; }
+/* réserve commune compacte : une seule rangée */
+.line.common .cb { padding: 4px 0 8px; gap: 8px; }
+.line.common .bn { width: 38px; height: 38px; }
+.line.common .bn img { width: 36px; height: 36px; }
+.line.common .bn .upb { bottom: -13px; font-size: 9px; }
+.pools { grid-template-columns: repeat(4, 1fr); gap: 0 6px; }
+.pool { grid-template-columns: auto 1fr; grid-template-rows: auto auto; row-gap: 2px; }
+.pool .pe { grid-row: 1; font-size: 14px; }
+.pool .pt { grid-row: 1; grid-column: 2; font-size: 10px; }
+.pool .pb { grid-row: 2; grid-column: 1 / 3; height: 6px; }
+/* mode compact quand 3 bandes ou plus sont ouvertes (tout tient sur un iPhone 13) */
+#lines.many { gap: 4px; }
+#lines.many .line { padding: 2px 8px 0; border-radius: 12px; }
+#lines.many .lh { margin: 0 2px; font-size: 11px; }
+#lines.many .lb { padding: 6px 0 6px; }
+#lines.many .line.common .cb { padding: 4px 0 6px; }
+#lines.many .bn { width: 34px; height: 34px; }
+#lines.many .bn img { width: 32px; height: 32px; }
+#lines.many .bn .upb { bottom: -9px; font-size: 8.5px; padding: 0 4px; }
+#lines.many .bn .upb small { display: none; }
+#lines.many .bn:not(.can):not(.best):not(.target) .upb { display: none; }
+#lines.many .th .gd { width: 13px; height: 13px; top: 4px; }
+#lines.many .pile img { width: 11px; height: 11px; }
+#lines.many .line.locked { padding: 4px 10px; }
+#lines.many .line.locked img { width: 26px; height: 26px; }
+#lines.many .chip { font-size: 10px; }
