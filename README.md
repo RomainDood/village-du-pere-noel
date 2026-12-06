@@ -4,6 +4,8 @@ Petit jeu de Noël pour mobile (navigateur), parties de 90 secondes, pensé pour
 
 **▶️ Jouer : https://romaindood.github.io/village-du-pere-noel/**
 
+**🧵 Version Atelier (rien à placer) : https://romaindood.github.io/village-du-pere-noel/atelier.html** : chaque chaîne de fabrication est un patch de tissu ; on touche un bouton pour l'améliorer (le gain s'affiche dessus, ★ = le meilleur achat), le 🎅 passe devant une maison par ligne, et des lettres au Père Noël rendent un jouet ×2 pendant 15 s. Progression séparée de la version carte.
+
 ## Principe
 
 - **Rejouer une nuit** déjà réussie pour aller chercher ses ⭐ (sélecteur sur l'accueil), ou tenter le **🎯 Défi du jour** : 10 000 🎁 le plus vite possible, même carte et mêmes tirages du Chantier pour toute la famille.
@@ -34,7 +36,8 @@ python3 -m http.server 8000
 
 - `js/data.js` : bâtiments, bonus, combos, défis
 - `js/map.js` : génération de la carte du jour (`?seed=...` pour en forcer une)
-- `js/game.js` : simulation et rendu d'une partie
+- `js/game.js` : simulation et rendu d'une partie (version carte)
+- `js/atelier.js` + `atelier.html` + `css/atelier.css` : version Atelier
 - `assets/` : boutons, objets et tissus en SVG (aperçu : `assets/preview.html`)
 - `css/theme.css` : habillage « couture »
 - `js/main.js` : écrans de préparation, boutique et fin de partie

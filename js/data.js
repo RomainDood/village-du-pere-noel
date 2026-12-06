@@ -95,3 +95,8 @@ const NIGHTS = [3000, 6000, 12000, 20000, 35000, 55000, 80000, 110000];
 export const STAR_T = [60, 40];
 export const nightGoal = (i) => (i < NIGHTS.length ? NIGHTS[i] : Math.round(NIGHTS[NIGHTS.length - 1] * Math.pow(1.35, i - NIGHTS.length + 1) / 1000) * 1000);
 export const DAILY_GOAL = 10000; // défi du jour : même carte, mêmes tirages du Chantier pour toute la famille
+// Version Atelier (sans placement) : l'économie monte plus vite, objectifs calés par simulation
+// (sans rien faire ≈ 3 300 🎁 en 90 s ; un joueur qui suit les ★ atteint 4 000 vers 25 s et ~300 k en fin de partie).
+const NIGHTS_ATL = [4000, 9000, 20000, 45000, 80000, 130000, 200000, 300000];
+export const nightGoalAtelier = (i) => (i < NIGHTS_ATL.length ? NIGHTS_ATL[i] : Math.round(NIGHTS_ATL[NIGHTS_ATL.length - 1] * Math.pow(1.3, i - NIGHTS_ATL.length + 1) / 1000) * 1000);
+export const DAILY_GOAL_ATELIER = 50000;

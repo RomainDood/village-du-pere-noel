@@ -172,3 +172,5 @@ h2 { margin: 8px 14px 6px; font-size: 15px; }
 .night.sel { background: #e4b85e; color: #4a2c12; border-color: #fff8e7; }
 .night.daily { background: #a93249; }
 .night.daily.sel { background: #fff2d6; color: #a93249; }
+
+.other { display: block; text-align: center; font-size: 13px; font-weight: 700; color: #ffe9b0; padding: 2px 0 6px; text-decoration: none; }

@@ -1,0 +1,432 @@
+// Version « Atelier » : rien à positionner. Chaque chaîne de fabrication est une carte en patchwork,
+// le 🎅 fait sa tournée sur un ruban et passe devant la maison de chaque ligne.
+// Mêmes règles d'économie que la carte : objectif de 🎁, améliorations payées en 🎁, Chantier, talents et synergies.
+import { TYPES as T, BONUSES, TALENTS, SYNERGIES, SECRET } from './data.js';
+import { rng, todaySeed } from './map.js';
+import { ding, chime, buy, unlock } from './sfx.js';
+
+export const ATELIER = document.body.dataset.mode === 'atelier';
+// Les bonus de départ liés au placement prennent un sens « atelier »
+if (ATELIER) {
+  const ALT = {
+    boot: { up: 'Transformations (🪡 🔥) 30 % plus rapides', dn: '' },
+    bask: { up: 'Le 🎅 ramasse 3 cadeaux de plus par atelier', dn: '' },
+    rud: { up: 'Le traîneau du 🎅 va 1,5× plus vite', dn: '' },
+    sled: { up: 'Rennes niv. 3 dès le départ', dn: 'Améliorations +30 %' },
+    garden: { up: 'Ligne entièrement niv. 2+ : +25 %', dn: '' },
+    lots: { up: 'Le 🎅 ramasse 2× plus par passage', dn: 'Production −15 %' },
+    tree: { up: 'Tous les ateliers de jouets +15 %', dn: '' },
+  };
+  for (const b of BONUSES) if (ALT[b.id]) Object.assign(b, ALT[b.id]);
+}
+
+const $ = (id) => document.getElementById(id);
+const fmt = (v) => (v >= 1e4 ? (v / 1e3).toFixed(1).replace('.', ',') + ' k' : Math.floor(v).toLocaleString('fr-FR'));
+const f1 = (v) => v.toFixed(1).replace('.', ',');
+const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
+const DURATION = Number(new URLSearchParams(location.search).get('d')) || 90;
+const CH = [6, 18, 36, 60, 95, 140, 200, 280, 380, 500, 650, 850];
+const chT = (i) => (i < CH.length ? CH[i] : CH[CH.length - 1] + 250 * (i - CH.length + 1));
+const LAP0 = 10, MIN_LAP = 3, SANTA_MAXL = 6;
+const CAPS = { santa: 1.6, src: 2, trans: 2, val: 1.6, toy: 2, ch: 2 };
+const GIFTS = ['woodtoy', 'plush', 'train', 'robot'];
+const GE = { bois: '🪵', laine: '🧶', minerai: '🪨', tissu: '🧣', pieces: '⚙️' };
+const LINES = [
+  { id: 'woodtoy', nm: 'Jouets en bois', chain: ['forest', 'woodtoy'], fab: 'f-wood' },
+  { id: 'plush', nm: 'Peluches', chain: ['farm', 'spin', 'plush'], fab: 'f-plush' },
+  { id: 'train', nm: 'Petits trains', chain: ['mine', 'forge', 'train'], ext: [['bois', 'forest']], fab: 'f-train' },
+  { id: 'robot', nm: 'Robots', chain: ['robot'], ext: [['pieces', 'forge'], ['tissu', 'spin']], fab: 'f-robot' },
+];
+const TAL_D = { trans: 'transformations plus rapides' };
+const SYN_KEY = 'village-pere-noel/syn-atelier/v1';
+const known = () => { try { return JSON.parse(localStorage.getItem(SYN_KEY)) || []; } catch (e) { return []; } };
+
+let S = null, CRNG = Math.random;
+
+function effects(b) {
+  const h = (id) => b.includes(id);
+  return {
+    cad: h('cad') ? 1.25 : 1, proc: h('boot') ? 1.3 : 1, cash: h('cash') ? 150 : 0, hotte: h('bask') ? 3 : 0, bell: h('bell') ? 0.15 : 0,
+    santa: h('rud') ? 1.5 : 1, costMul: (h('elf') ? 0.7 : 1) * (h('sled') ? 1.3 : 1), maxL: h('archi') ? 3 : h('elf') ? 4 : 5,
+    startSanta: h('sled') ? 3 : 1, garden: h('garden'), lots: h('lots'), tree: h('tree'), gold: h('gold'), ho: h('ho'), rainbow: h('rainbow'), chMul: h('archi') ? 2 : 1,
+  };
+}
+
+// ---------- talents / synergies (niveaux des ateliers de jouets)
+const step = (L) => (L <= 0 ? 0 : (1 - Math.pow(0.72, L)) / 0.28);
+function calcTal(bump) {
+  const L = {}, add = {}, tal = {}, syn = {};
+  for (const t of GIFTS) L[t] = S.b[t] ? S.b[t].lvl + (bump === t ? 1 : 0) : 0;
+  for (const t of GIFTS) { if (!L[t]) continue; const v = TALENTS[t].per * step(L[t]); tal[t] = v; add[TALENTS[t].k] = (add[TALENTS[t].k] || 0) + v; }
+  for (const c of SYNERGIES) { const m = Math.max(0, Math.min(L[c.a], L[c.b]) - 1); syn[c.id] = m; if (m) add[c.k] = (add[c.k] || 0) + c.per * m; }
+  const secret = GIFTS.every((t) => L[t] >= SECRET.need), mul = {};
+  for (const k of Object.keys(CAPS)) mul[k] = Math.min(CAPS[k], (1 + (add[k] || 0)) * (secret && ['santa', 'src', 'val'].includes(k) ? 1.25 : 1));
+  mul.cost = Math.max(0.4, 1 + (add.cost || 0));
+  return { L, tal, syn, secret, mul };
+}
+const TM = (k) => (S.tal ? S.tal.mul[k] : 1);
+function refreshTal() {
+  S.tal = calcTal();
+  const found = [];
+  for (const c of SYNERGIES) if (S.tal.syn[c.id] && !S.syn.has(c.id)) { S.syn.add(c.id); found.push(c); }
+  if (S.tal.secret && !S.syn.has(SECRET.id)) { S.syn.add(SECRET.id); found.push(SECRET); }
+  if (found.length) {
+    const k = known();
+    try { localStorage.setItem(SYN_KEY, JSON.stringify([...new Set([...k, ...found.map((c) => c.id)])])); } catch (e) { /* rien */ }
+    const c = found[found.length - 1];
+    toast(`✨ Synergie : ${c.n} — ${c.d} !`); chime(); S.dirty = true;
+  }
+}
+
+// ---------- règles
+const lvlSpd = (n) => 1 + 0.6 * (n.lvl - 1);
+const cost = (n) => Math.round(T[n.t].cost * Math.pow((T[n.t].grow || 2) + 0.8, n.lvl - 1) * S.fx.costMul * TM('cost'));
+const santaSpeed = () => S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer * TM('santa');
+const lapTime = () => Math.max(MIN_LAP, LAP0 / santaSpeed());
+const santaCost = () => Math.round(50 * Math.pow(2.5, S.santaLvl - 1) * S.fx.costMul * TM('cost'));
+// ce que le 🎅 ramasse par passage dans une maison (ne dépend pas du nombre d'ateliers)
+const gcap = (t) => (4 + S.b[t].lvl + S.hotte + S.fx.hotte) * (S.fx.lots ? 2 : 1);
+function giftVal(t) {
+  let v = T[t].val;
+  if (S.fx.gold) { if (t === 'woodtoy') v = 5; else if (v >= 40) v *= 1.5; }
+  return v * TM('val');
+}
+const lineOf = (t) => LINES.find((l) => l.chain.includes(t));
+function capOf(n) {
+  const k = T[n.t].kind, line = lineOf(n.t);
+  let m = S.fx.cad * lvlSpd(n) * n.cnt / T[n.t].cyc;
+  if (k === 'src') m *= TM('src');
+  if (k === 'proc') m *= TM('trans') * S.fx.proc;
+  if (k === 'gift') { if (n.t === 'woodtoy' || n.t === 'plush') m *= TM('toy'); if (S.fx.tree) m *= 1.15; }
+  if (S.fx.lots) m *= 0.85;
+  if (S.fx.garden && line.chain.every((t) => S.b[t] && S.b[t].lvl >= 2)) m *= 1.25;
+  if (S.gt < S.hoUntil) m *= 2;
+  return m;
+}
+// Débits en régime établi : les ressources partagées sont réparties au prorata de la demande
+function flows() {
+  const B = Object.values(S.b), cap = {}, out = {}, share = {};
+  for (const n of B) cap[n.t] = capOf(n);
+  const supply = (g) => B.filter((n) => T[n.t].out === g).reduce((s, n) => s + (out[n.t] || 0), 0);
+  const demand = (g) => B.filter((n) => T[n.t].in && T[n.t].in.includes(g)).reduce((s, n) => s + cap[n.t], 0);
+  for (const n of B) if (T[n.t].kind === 'src') out[n.t] = cap[n.t];
+  for (const kind of ['proc', 'gift']) {
+    for (const g of new Set(B.filter((n) => T[n.t].kind === kind).flatMap((n) => T[n.t].in))) { const d = demand(g); share[g] = d ? Math.min(1, supply(g) / d) : 1; }
+    for (const n of B) if (T[n.t].kind === kind) out[n.t] = cap[n.t] * Math.min(...T[n.t].in.map((g) => share[g]));
+  }
+  const used = {};
+  for (const n of B) if (T[n.t].kind === 'src' || T[n.t].kind === 'proc') { const g = T[n.t].out, d = demand(g), s = supply(g); used[n.t] = s ? Math.min(1, d / s) : 0; }
+  return { cap, out, share, used };
+}
+function estimate() {
+  const F = flows(), lap = lapTime();
+  let tot = 0;
+  for (const t of GIFTS) if (S.b[t]) tot += Math.min(F.out[t], (gcap(t) * S.santas) / lap) * giftVal(t);
+  return tot;
+}
+// gain (🎁/s) d'une modification, mesuré puis annulé
+function gainOf(apply, undo) { const a = estimate(); apply(); refreshTalQuiet(); const b = estimate(); undo(); refreshTalQuiet(); return b - a; }
+function refreshTalQuiet() { S.tal = calcTal(); }
+
+// ---------- actions
+function tryUp(t) {
+  const n = S.b[t]; if (!n || !S.running) return;
+  const el = document.querySelector(`.bn[data-t="${t}"]`);
+  if (n.lvl >= S.fx.maxL) { popAt(el, 'niveau max', 'gold'); return; }
+  const c = cost(n);
+  if (S.wallet < c) { popAt(el, `il manque ${fmt(c - S.wallet)} 🎁`, 'no'); el && el.classList.remove('shake'); void (el && el.offsetWidth); el && el.classList.add('shake'); return; }
+  S.wallet -= c; n.lvl++; S.ups++; buy();
+  const tl = TALENTS[t];
+  popAt(el, `Niv. ${n.lvl} ⬆` + (tl ? ` ${tl.e} ${pct(calcTal().tal[t])}` : ''), 'ok');
+  refreshTal(); S.gainT = 0;
+}
+function upSanta() {
+  if (!S || !S.running) return;
+  if (S.santaLvl >= SANTA_MAXL || lapTime() <= MIN_LAP + 0.01) { toast('🦌 Le traîneau va déjà au maximum !'); return; }
+  const c = santaCost();
+  if (S.wallet < c) { toast(`🦌 Il manque ${fmt(c - S.wallet)} 🎁`); return; }
+  S.wallet -= c; S.santaLvl++; S.ups++; buy();
+  toast(`🦌 Rennes niv. ${S.santaLvl} : un tour en ${f1(lapTime())} s`); S.gainT = 0;
+}
+function toast(m) {
+  const t = $('toast'); t.textContent = m; t.style.opacity = 1;
+  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 3200);
+}
+function popAt(el, txt, kind) {
+  if (!el) return;
+  const r = el.getBoundingClientRect(), host = $('app').getBoundingClientRect();
+  const p = document.createElement('div'); p.className = 'apop ' + (kind || ''); p.textContent = txt;
+  p.style.left = r.left - host.left + r.width / 2 + 'px'; p.style.top = r.top - host.top + 'px';
+  $('app').appendChild(p); setTimeout(() => p.remove(), 1300);
+}
+function confetti(n) {
+  const host = $('scr-game'), cols = ['#e4b85e', '#c62828', '#2e7d32', '#fff8e7', '#f48fb1'];
+  for (let i = 0; i < n; i++) {
+    const c = document.createElement('i'); c.className = 'confetti';
+    c.style.left = Math.random() * 100 + '%'; c.style.background = cols[i % cols.length];
+    c.style.animationDelay = Math.random() * 0.3 + 's'; c.style.setProperty('--dx', (Math.random() * 80 - 40) + 'px');
+    host.appendChild(c); setTimeout(() => c.remove(), 1800);
+  }
+}
+
+// ---------- Chantier
+function pool() {
+  const L = [], has = (t) => !!S.b[t];
+  if (!has('train') && S.chIdx >= 2) L.push({ must: 1, ic: 'train', ti: 'Ligne des Petits trains', de: '⛏️ Mine + 🔥 Forge + 🚂 · 🎁 120 · utilise aussi le 🪵 de la forêt', k: 'line', line: 'train', nw: 1 });
+  else if (has('train') && !has('robot') && S.chIdx >= 5) L.push({ must: 1, ic: 'robot', ti: 'Ligne des Robots', de: '🤖 · 🎁 300 · utilise les ⚙️ de la forge et le 🧣 de la filature', k: 'line', line: 'robot', nw: 1 });
+  if (lapTime() > MIN_LAP + 0.01) L.push({ w: 4, ic: '🦌', ti: 'Renne en plus', de: `Le 🎅 va 20 % plus vite (tour en ${f1(Math.max(MIN_LAP, lapTime() / 1.2))} s)`, k: 'reindeer' });
+  else L.push({ w: 4, ic: '🎒', ti: 'Hotte plus grande', de: 'Le 🎅 ramasse 3 cadeaux de plus par atelier', k: 'hotte' });
+  for (const t of ['forest', 'farm', 'mine', 'spin', 'forge', 'woodtoy', 'plush', 'train', 'robot']) {
+    const n = S.b[t]; if (!n || n.cnt >= 3) continue;
+    L.push({ w: T[t].kind === 'gift' ? 2 : 3, ic: t, ti: `${T[t].nm} ×${n.cnt + 1}`, de: `Un ${T[t].e} de plus : sa production ${n.cnt === 1 ? 'double' : 'augmente de moitié'}`, k: 'cnt', t });
+  }
+  if (S.chIdx >= 4 && S.santas < 2) L.push({ must: 1, w: 4, ic: '🤶', ti: 'Mère Noël', de: 'Un 2ᵉ traîneau : chaque maison est vidée 2× plus souvent', k: 'mrs', nw: 1 });
+  return L;
+}
+function drawCards() {
+  const L = pool(), out = [], m = L.find((c) => c.must);
+  if (m) out.push(m);
+  const rest = L.filter((c) => !c.must);
+  while (out.length < 3 && rest.length) {
+    const tw = rest.reduce((s, c) => s + c.w, 0);
+    let r = CRNG() * tw, i = 0;
+    for (; i < rest.length - 1; i++) { r -= rest[i].w; if (r <= 0) break; }
+    out.push(rest[i]); rest.splice(i, 1);
+  }
+  return out;
+}
+function applyCard(c, undo) {
+  const s = undo ? -1 : 1;
+  if (c.k === 'reindeer') S.reindeer *= undo ? 1 / 1.2 : 1.2;
+  if (c.k === 'hotte') S.hotte += 3 * s;
+  if (c.k === 'mrs') S.santas += s;
+  if (c.k === 'cnt') S.b[c.t].cnt += s;
+  if (c.k === 'line') { const l = LINES.find((x) => x.id === c.line); for (const t of l.chain) { if (undo) delete S.b[t]; else if (!S.b[t]) S.b[t] = { t, lvl: 1, cnt: 1, stock: 0, dbl: 0 }; } }
+}
+function openPick() {
+  if (!S || !S.pending || S.picking || !S.running) return;
+  S.picking = true; S.timeScale = 0.12;
+  const C = $('cards'); C.innerHTML = '';
+  for (const c of drawCards()) {
+    const g = gainOf(() => applyCard(c), () => applyCard(c, true));
+    const icon = T[c.ic] ? `<img src="assets/b/${c.ic}.svg" alt="" class="cimg">` : `<b>${c.ic}</b>`;
+    const gain = `<span class="gain ${g > 0.5 ? 'up' : g < -0.5 ? 'dn' : ''}">${g > 0.5 ? '≈ +' + fmt(g) : g < -0.5 ? '≈ −' + fmt(-g) : '≈ ±0'} 🎁/s</span>`;
+    const d = document.createElement('div'); d.className = 'card';
+    d.innerHTML = `${icon}<div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${c.de}</div>${gain}</div>`;
+    d.onclick = () => choose(c); C.appendChild(d);
+  }
+  $('pick').style.display = 'flex';
+}
+function choose(c) {
+  S.pending--; S.picking = false; S.timeScale = 1; $('pick').style.display = 'none';
+  applyCard(c); refreshTal(); S.dirty = true; S.gainT = 0;
+  const msg = { reindeer: `🦌 Un renne de plus : tour en ${f1(lapTime())} s`, hotte: '🎒 Hotte plus grande !', mrs: '🤶 La Mère Noël rejoint la tournée !', cnt: `${T[c.t || 'forest'].e} Production renforcée !`, line: '🧵 Nouvelle ligne cousue dans l\'atelier !' };
+  toast(msg[c.k]);
+}
+
+// ---------- simulation
+function sim(dt) {
+  refreshTal();
+  const F = flows(); S.F = F;
+  for (const t of GIFTS) {
+    const n = S.b[t]; if (!n) continue;
+    const cap = gcap(t), prod = F.out[t] * dt;
+    if (S.fx.bell && Math.random() < prod * S.fx.bell) n.dbl++;
+    n.stock = Math.min(cap, n.stock + prod); n.full = n.stock >= cap - 0.01;
+  }
+  // le traîneau passe devant les maisons (une par ligne, réparties sur le tour)
+  const houses = LINES.filter((l) => S.b[l.id]);
+  const prev = S.phase; S.phase += dt / lapTime();
+  for (let k = 0; k < S.santas; k++) {
+    const a = prev + k / S.santas, b = S.phase + k / S.santas;
+    houses.forEach((l, i) => {
+      const pos = (i + 0.5) / houses.length;
+      if (Math.floor(b - pos) > Math.floor(a - pos)) collect(l.id, i);
+    });
+  }
+  // commande de la lettre au Père Noël : un jouet vaut ×2 pendant 15 s
+  if (S.gt >= S.nextWish) {
+    const opts = GIFTS.filter((t) => S.b[t]);
+    S.wish = opts[Math.floor(CRNG() * opts.length)]; S.wishUntil = S.gt + 15; S.nextWish = S.gt + 22;
+    toast(`💌 Lettre au Père Noël : ${T[S.wish].e} ${T[S.wish].nm} valent ×2 pendant 15 s !`);
+  }
+  if (S.gt > S.wishUntil) S.wish = null;
+  while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouvelle carte au Chantier : touche le gros bouton en bas !'); }
+  if (!S.santaHint && S.wallet >= santaCost() && S.gt > 1.5) { S.santaHint = 1; toast('🦌 Le 🎅 ne passe pas assez souvent : accélère les rennes (en bas à gauche) !'); }
+  if (!S.upHint && S.gt > 12) { S.upHint = 1; toast('⬆ Touche un bouton pour l\'améliorer avec tes 🎁 (le gain s\'affiche dessus)'); }
+  for (const m of [0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : économise !`); }
+}
+function collect(t, i) {
+  const n = S.b[t], q = Math.floor(n.stock);
+  if (q < 1) return;
+  const dbl = Math.min(n.dbl, q), wish = S.wish === t ? 2 : 1;
+  n.stock -= q; n.dbl -= dbl;
+  const v = (giftVal(t) * q + giftVal(t) * dbl * (S.fx.rainbow ? 2 : 1)) * wish;
+  S.score += v; S.wallet += v; S.bestWal = Math.max(S.bestWal, S.wallet); S.hist.push([S.gt, v]);
+  S.gifts += q; S.delivered.add(t); S.chProg += q * S.fx.chMul * TM('ch');
+  if (S.fx.ho) { S.hoCnt += q; if (S.hoCnt >= S.hoNeed) { S.hoCnt -= S.hoNeed; S.hoNeed += 10; S.hoUntil = S.gt + 3; } }
+  ding(wish > 1);
+  const h = document.querySelectorAll('#road .house')[i];
+  if (h) { popAt(h, '+' + fmt(v) + (wish > 1 ? ' 💌' : ''), wish > 1 ? 'wish' : 'gift'); h.classList.remove('hit'); void h.offsetWidth; h.classList.add('hit'); }
+  $('score').classList.remove('bump'); void $('score').offsetWidth; $('score').classList.add('bump');
+}
+
+// ---------- rendu (DOM)
+function nodeHTML(t) {
+  return `<button class="bn ${T[t].kind}" data-t="${t}"><span class="ring"></span><img src="assets/b/${t}.svg" alt="${T[t].nm}"><span class="lv"></span><span class="cnt"></span><span class="upb"></span><span class="st"></span></button>`;
+}
+function build() {
+  S.dirty = false;
+  const R = $('road'), houses = LINES.filter((l) => S.b[l.id]);
+  R.innerHTML = '<div class="ribbon"></div>' + houses.map((l, i) => `<div class="house" style="left:${((i + 0.5) / houses.length) * 100}%"><img src="assets/b/${l.id}.svg" alt=""><span class="hs"></span><span class="hw">💌×2</span></div>`).join('')
+    + Array.from({ length: S.santas }, (_, k) => `<img class="sleigh" data-k="${k}" src="assets/${k ? 'mrs' : 'santa'}.svg" alt="">`).join('');
+  const box = $('lines');
+  box.innerHTML = LINES.map((l) => {
+    if (!S.b[l.id]) return `<div class="line locked ${l.fab}"><img src="assets/b/${l.id}.svg" alt=""><div><b>${l.nm}</b><small>🔒 à débloquer au 🔨 Chantier · 🎁 ${T[l.id].val} pièce</small></div></div>`;
+    let body = '';
+    if (l.ext) body += `<div class="ext">${l.ext.map(([g, from]) => `<span class="chip" data-g="${g}">${GE[g]} <small>de ${T[from].e}</small><i></i></span>`).join('')}</div><div class="th" data-th="ext-${l.id}"></div>`;
+    l.chain.forEach((t, i) => { if (i) body += `<div class="th" data-th="${l.chain[i - 1]}"></div>`; body += nodeHTML(t); });
+    return `<div class="line ${l.fab}" data-line="${l.id}"><div class="lh"><b>${T[l.id].e} ${l.nm}</b><span class="val">🎁 ${T[l.id].val}</span><span class="lrate"></span></div><div class="lb">${body}<div class="th" data-th="${l.id}"></div><div class="pile" data-pile="${l.id}"></div></div></div>`;
+  }).join('');
+  box.querySelectorAll('.bn').forEach((b) => { b.onclick = () => tryUp(b.dataset.t); });
+  S.threads = {};
+}
+const GOOD_OF = { forest: 'bois', farm: 'laine', mine: 'minerai', spin: 'tissu', forge: 'pieces', woodtoy: 'cadeau', plush: 'cadeau', train: 'cadeau', robot: 'cadeau' };
+function spawn(th, g, dur) {
+  const i = document.createElement('img'); i.className = 'gd'; i.src = `assets/g/${g}.svg`; i.style.animationDuration = dur + 's';
+  th.appendChild(i); setTimeout(() => i.remove(), dur * 1000 + 50);
+}
+function render(dt) {
+  if (S.dirty) build();
+  const F = S.F || flows(), lap = lapTime();
+  // gains d'amélioration, recalculés toutes les 0,5 s
+  S.gainT -= dt;
+  if (S.gainT <= 0) {
+    S.gainT = 0.5; S.gains = {};
+    for (const t of Object.keys(S.b)) { const n = S.b[t]; if (n.lvl < S.fx.maxL) S.gains[t] = gainOf(() => { n.lvl++; }, () => { n.lvl--; }); }
+    S.santaGain = S.santaLvl < SANTA_MAXL && lap > MIN_LAP + 0.01 ? gainOf(() => { S.santaLvl++; }, () => { S.santaLvl--; }) : 0;
+  }
+  let bestT = null;
+  for (const [t, g] of Object.entries(S.gains || {})) if (g > 0.5 && S.wallet >= cost(S.b[t]) && (!bestT || g / cost(S.b[t]) > S.gains[bestT] / cost(S.b[bestT]))) bestT = t;
+  // goulot : pour chaque ligne qui ne tourne pas à fond, le maillon qui la freine
+  const lim = {};
+  for (const l of LINES) {
+    const g = S.b[l.id]; if (!g) continue;
+    if (g.full || F.out[l.id] >= (gcap(l.id) * S.santas) / lap * 0.95) { lim[l.id] = 'wait'; continue; }
+    if (F.out[l.id] < F.cap[l.id] * 0.9) {
+      const miss = T[l.id].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a));
+      const src = Object.keys(S.b).find((t) => T[t].out === miss);
+      if (src && T[src].kind === 'proc' && F.out[src] < F.cap[src] * 0.9) { const s2 = Object.keys(S.b).find((t) => T[t].out === T[src].in[0]); lim[s2] = 'gl'; }
+      else if (src) lim[src] = 'gl';
+    }
+  }
+  document.querySelectorAll('.bn').forEach((b) => {
+    const t = b.dataset.t, n = S.b[t]; if (!n) return;
+    const k = T[t].kind;
+    const eff = k === 'gift' ? (n.full ? 1 : F.out[t] / F.cap[t]) : k === 'src' ? F.used[t] : Math.min(F.out[t] / F.cap[t], F.used[t]);
+    b.style.setProperty('--e', Math.max(0.02, eff));
+    b.style.setProperty('--c', lim[t] ? '#ff5a6e' : eff > 0.85 ? '#7bd389' : eff > 0.45 ? '#ffc65c' : '#ff8a80');
+    b.querySelector('.lv').textContent = n.lvl > 1 ? n.lvl : '';
+    b.querySelector('.cnt').textContent = n.cnt > 1 ? '×' + n.cnt : '';
+    const g = S.gains && S.gains[t], c = n.lvl < S.fx.maxL ? cost(n) : null, can = c != null && S.wallet >= c;
+    const up = b.querySelector('.upb');
+    up.innerHTML = c == null ? 'max' : `⬆ ${fmt(c)}🎁${g != null ? `<small>${g > 0.5 ? '+' + fmt(g) : '±0'}/s</small>` : ''}`;
+    b.classList.toggle('can', can && g > 0.5); b.classList.toggle('best', t === bestT);
+    const st = lim[t] === 'wait' ? '📦 attend 🎅' : lim[t] === 'gl' ? '🔻 freine' : k === 'src' && F.used[t] < 0.6 ? '😴 en trop' : k !== 'src' && F.out[t] < F.cap[t] * 0.5 ? 'manque ' + GE[T[t].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a))] : '';
+    b.querySelector('.st').textContent = st; b.classList.toggle('warn', !!st);
+  });
+  // fils : débit animé
+  document.querySelectorAll('.th').forEach((th) => {
+    const key = th.dataset.th;
+    let t, g, rate;
+    if (key.startsWith('ext-')) { const l = LINES.find((x) => 'ext-' + x.id === key); g = l.ext[0][0]; t = l.ext[0][1]; rate = F.out[l.id] || 0; }
+    else { t = key; g = GOOD_OF[t]; rate = T[t].kind === 'gift' ? (S.b[t].full ? 0 : F.out[t]) : Math.min(F.out[t], F.out[t] * F.used[t]); }
+    const acc = (S.threads[key] || 0) + Math.min(rate, 2.2) * dt;
+    S.threads[key] = acc >= 1 ? acc - 1 : acc;
+    if (acc >= 1) spawn(th, g, 0.9);
+    th.classList.toggle('idle', rate < 0.05);
+  });
+  document.querySelectorAll('.chip').forEach((c) => { const s = F.share[c.dataset.g] ?? 1; c.querySelector('i').style.width = s * 100 + '%'; c.classList.toggle('low', s < 0.6); });
+  for (const l of LINES) {
+    const n = S.b[l.id]; if (!n) continue;
+    const pile = document.querySelector(`[data-pile="${l.id}"]`), k = Math.min(6, Math.floor(n.stock));
+    if (pile && pile.dataset.k != k) { pile.dataset.k = k; pile.innerHTML = '<img src="assets/g/cadeau.svg" alt="">'.repeat(k); }
+    const lr = document.querySelector(`[data-line="${l.id}"] .lrate`);
+    if (lr) lr.textContent = '≈ +' + fmt(Math.min(F.out[l.id], (gcap(l.id) * S.santas) / lap) * giftVal(l.id)) + ' 🎁/s';
+    const line = document.querySelector(`[data-line="${l.id}"]`); if (line) line.classList.toggle('wished', S.wish === l.id);
+  }
+  // route du Père Noël
+  const houses = document.querySelectorAll('#road .house'), hl = LINES.filter((l) => S.b[l.id]);
+  houses.forEach((h, i) => { const n = S.b[hl[i].id]; h.querySelector('.hs').textContent = Math.floor(n.stock) ? Math.floor(n.stock) : ''; h.classList.toggle('wish', S.wish === hl[i].id); h.classList.toggle('full', !!n.full); });
+  document.querySelectorAll('#road .sleigh').forEach((sl) => { const p = (S.phase + (+sl.dataset.k) / S.santas) % 1; sl.style.left = p * 100 + '%'; sl.style.transform = `translate(-50%, ${Math.sin(S.gt * 7 + +sl.dataset.k) * 2 - 2}px)`; });
+  // talents
+  const k = known(); let th = '';
+  for (const t of GIFTS) if (S.tal.L[t]) th += `<span class="tc">${T[t].e}${S.tal.L[t]} ${TALENTS[t].e} ${pct(S.tal.tal[t])}<small>${TAL_D[TALENTS[t].k] || TALENTS[t].d}</small></span>`;
+  for (const c of SYNERGIES) { if (!S.tal.L[c.a] || !S.tal.L[c.b]) continue; const m = S.tal.syn[c.id]; th += m ? `<span class="tc syn">${T[c.a].e}${T[c.b].e} ${c.n} ${pct(c.per * m)}</span>` : `<span class="tc off">${T[c.a].e}${T[c.b].e} ${k.includes(c.id) ? c.n : '???'} → niv.2 chacun</span>`; }
+  if (S.tal.secret) th += `<span class="tc syn">🎉 ${SECRET.n}</span>`;
+  if ($('talents').dataset.h !== th) { $('talents').dataset.h = th; $('talents').innerHTML = th; }
+  // HUD
+  S.hist = S.hist.filter((x) => S.gt - x[0] < 4);
+  const rate = S.hist.reduce((s, x) => s + x[1], 0) / 4; if (S.gt > 4) S.peak = Math.max(S.peak, rate);
+  $('score').innerHTML = '🎁 ' + fmt(S.wallet) + ` <small>/ ${fmt(S.goal)}</small>`;
+  const gp = Math.min(1, S.wallet / S.goal); $('goalfill').style.width = gp * 100 + '%'; $('goalbar').className = gp > 0.8 ? 'near' : '';
+  $('rate').textContent = '≈ +' + fmt(rate) + ' 🎁/s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
+  $('wal').textContent = S.night < 0 ? '🎯 Défi du jour' : '🌙 Nuit ' + (S.night + 1);
+  const m = Math.max(0, Math.ceil(S.time)); $('timer').textContent = '⏱ ' + Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+  $('lap').textContent = `🛷 tour ${f1(lap)} s`;
+  $('letter').innerHTML = S.wish ? `💌 Le Père Noël veut des <b>${T[S.wish].e} ${T[S.wish].nm}</b> : ×2 encore ${Math.ceil(S.wishUntil - S.gt)} s` : `💌 Prochaine lettre dans ${Math.max(0, Math.ceil(S.nextWish - S.gt))} s`;
+  $('letter').classList.toggle('on', !!S.wish);
+  const prev = S.chIdx ? chT(S.chIdx - 1) : 0, nx = chT(S.chIdx), fr = Math.min(1, (S.chProg - prev) / (nx - prev));
+  $('gring').setAttribute('stroke-dasharray', `${fr * 264} 264`);
+  $('cbtn').className = S.pending ? 'on' : ''; $('gcount').textContent = S.pending; $('glab').textContent = S.pending ? 'OUVRIR' : Math.floor(fr * 100) + ' %';
+  const su = $('santaUp'), maxed = S.santaLvl >= SANTA_MAXL || lap <= MIN_LAP + 0.01;
+  su.classList.toggle('can', !maxed && S.wallet >= santaCost() && !S.pending);
+  $('santaLvl').textContent = maxed ? 'max' : 'niv. ' + S.santaLvl;
+  $('santaCost').innerHTML = maxed ? `tour ${f1(lap)} s` : `⬆ ${fmt(santaCost())} 🎁` + (S.santaGain > 0.5 ? `<br><small>+${fmt(S.santaGain)}/s</small>` : '');
+}
+
+function frame(now) {
+  if (!S) return;
+  const raw = Math.min(0.05, (now - S.last) / 1000), dt = raw * S.timeScale; S.last = now;
+  if (S.running) {
+    S.gt += dt; S.time -= dt; sim(dt);
+    if (S.wallet >= S.goal) { S.win = true; render(raw); finish(false); return; }
+    if (S.time <= 0) { finish(false); return; }
+  }
+  render(raw);
+  S.raf = requestAnimationFrame(frame);
+}
+function finish(aborted) {
+  S.running = false; $('pick').style.display = 'none'; cancelAnimationFrame(S.raf);
+  const res = {
+    score: Math.floor(S.score), win: !!S.win, time: S.gt, goal: S.goal, night: S.night, best: Math.floor(Math.min(S.bestWal, S.goal)),
+    delivered: [...S.delivered], bonuses: S.bon, aborted, gifts: S.gifts, peak: S.peak, ups: S.ups,
+    buildings: Object.values(S.b).reduce((s, n) => s + n.cnt, 0), syn: [...S.syn].map((id) => (SYNERGIES.find((c) => c.id === id) || SECRET).n),
+  };
+  const cb = S.onEnd; clearTimeout(S.toastT); S = null; cb(res);
+}
+
+let bound = false;
+export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
+  unlock();
+  CRNG = rng('cards-atelier-' + todaySeed());
+  const fx = effects(bonusIds);
+  S = {
+    fx, bon: bonusIds, onEnd, night, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, time: DURATION, gt: 0, running: true, win: false,
+    santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
+    syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
+    wish: null, wishUntil: 0, nextWish: 14, gainT: 0, gains: {}, santaGain: 0, threads: {}, dirty: true, last: performance.now(), toastT: 0, raf: 0,
+  };
+  for (const t of ['forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: 0, dbl: 0 };
+  refreshTalQuiet();
+  if (!bound) {
+    bound = true;
+    $('cbtn').addEventListener('click', openPick);
+    $('santaUp').addEventListener('click', upSanta);
+    $('quit').addEventListener('click', () => { if (S && S.running && confirm('Abandonner la partie ? (pas de 🍪)')) finish(true); });
+  }
+  $('actBon').innerHTML = bonusIds.map((id) => { const b = BONUSES.find((x) => x.id === id); return `<span title="${b.n}">${b.e}</span>`; }).join('');
+  $('pick').style.display = 'none';
+  toast(`🎯 Objectif : ${fmt(goal)} 🎁 ! Touche un bouton pour l'améliorer, le 🎅 ramasse en passant devant les maisons.`);
+  S.raf = requestAnimationFrame(frame);
+}

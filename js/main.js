@@ -1,10 +1,15 @@
 // Écrans hors partie : préparation (3 bonus), boutique, fin de partie. Sauvegarde locale.
-import { BONUSES, STARTER, COMBOS, CHALLENGES, nightGoal, STAR_T, DAILY_GOAL } from './data.js';
+import { BONUSES, STARTER, COMBOS, CHALLENGES, nightGoal as nightGoalMap, STAR_T, DAILY_GOAL as DAILY_MAP, nightGoalAtelier, DAILY_GOAL_ATELIER } from './data.js';
 import { todaySeed } from './map.js';
 import { soundOn, setSound, unlock } from './sfx.js';
-import { startRun, fmt } from './game.js';
+import { startRun as startMap, fmt } from './game.js';
+import { startRun as startAtelier, ATELIER } from './atelier.js';
 
-const KEY = 'village-pere-noel/meta/v1';
+// deux versions du jeu : la carte (index.html) et l'atelier sans placement (atelier.html), progressions séparées
+const startRun = ATELIER ? startAtelier : startMap;
+const nightGoal = ATELIER ? nightGoalAtelier : nightGoalMap;
+const DAILY_GOAL = ATELIER ? DAILY_GOAL_ATELIER : DAILY_MAP;
+const KEY = ATELIER ? 'village-pere-noel/meta-atelier/v1' : 'village-pere-noel/meta/v1';
 const $ = (id) => document.getElementById(id);
 const B = (id) => BONUSES.find((b) => b.id === id);
 
