@@ -4,7 +4,7 @@ Petit jeu de Noël pour mobile (navigateur), parties de 90 secondes, pensé pour
 
 **▶️ Jouer : https://romaindood.github.io/village-du-pere-noel/**
 
-**🧵 Version Atelier (rien à placer, chrono) : https://romaindood.github.io/village-du-pere-noel/atelier.html** — un seul objectif : fabriquer 150 000 🎁 le plus vite possible ; ton score est ton temps (record et top 5 sauvegardés). Touche un bouton pour l'améliorer (★ = meilleur achat), le 🎅 ramasse devant les maisons, le Chantier débloque de nouvelles lignes. Tirages identiques pour tout le monde : les temps sont comparables.
+**🧵 Version Atelier (rien à placer, chrono) : https://romaindood.github.io/village-du-pere-noel/atelier.html** — un seul objectif : fabriquer 150 000 🎁 le plus vite possible ; ton score est ton temps (record et top 5 sauvegardés). Touche un bouton pour l'améliorer (★ = meilleur achat), le 🎅 ramasse devant les maisons, les nouvelles bandes (🚂, 🤖) s’achètent avec les 🎁 quand on veut, le Chantier offre des renforts. Tirages identiques pour tout le monde : les temps sont comparables.
 
 ## Principe
 

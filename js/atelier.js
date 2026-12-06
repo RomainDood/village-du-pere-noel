@@ -41,6 +41,10 @@ const LINES = [
   { id: 'train', nm: 'Petits trains', chain: ['mine', 'forge', 'train'], ext: [['bois', 'forest']], fab: 'f-train' },
   { id: 'robot', nm: 'Robots', chain: ['robot'], ext: [['pieces', 'forge'], ['tissu', 'spin']], fab: 'f-robot' },
 ];
+// Les nouvelles lignes s'achètent avec les 🎁 : au joueur de choisir quand (ou si) il les ouvre
+const LINE_COST = { train: 300, robot: 2000 };
+const LINE_NEED = { robot: 'train' };
+const lineOk = (id) => !LINE_NEED[id] || !!S.b[LINE_NEED[id]];
 const TAL_D = { trans: 'transformations plus rapides' };
 const SYN_KEY = 'village-pere-noel/syn-atelier/v1';
 const known = () => { try { return JSON.parse(localStorage.getItem(SYN_KEY)) || []; } catch (e) { return []; } };
@@ -152,6 +156,14 @@ function upSanta() {
   S.wallet -= c; S.santaLvl++; S.ups++; buy();
   toast(`🦌 Rennes niv. ${S.santaLvl} : un tour en ${f1(lapTime())} s`); S.gainT = 0;
 }
+function buyLine(id) {
+  if (!S || !S.running || S.b[id] || !lineOk(id)) return;
+  const c = LINE_COST[id], el = document.querySelector(`[data-buy="${id}"]`);
+  if (S.wallet < c) { popAt(el, `il manque ${fmt(c - S.wallet)} 🎁`, 'no'); return; }
+  S.wallet -= c; S.ups++; buy(); chime();
+  applyCard({ k: 'line', line: id }); refreshTal(); S.dirty = true; S.gainT = 0;
+  toast(`🧵 Nouvelle bande : ${T[id].e} ${LINES.find((l) => l.id === id).nm} !`);
+}
 function toast(m) {
   const t = $('toast'); t.textContent = m; t.style.opacity = 1;
   clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 2200);
@@ -176,8 +188,6 @@ function confetti(n) {
 // ---------- Chantier
 function pool() {
   const L = [], has = (t) => !!S.b[t];
-  if (!has('train') && S.chIdx >= 2) L.push({ must: 1, ic: 'train', ti: 'Ligne des Petits trains', de: '⛏️ Mine + 🔥 Forge + 🚂 · 🎁 120 · utilise aussi le 🪵 de la forêt', k: 'line', line: 'train', nw: 1 });
-  else if (has('train') && !has('robot') && S.chIdx >= 5) L.push({ must: 1, ic: 'robot', ti: 'Ligne des Robots', de: '🤖 · 🎁 300 · utilise les ⚙️ de la forge et le 🧣 de la filature', k: 'line', line: 'robot', nw: 1 });
   if (lapTime() > MIN_LAP + 0.01) L.push({ w: 4, ic: '🦌', ti: 'Renne en plus', de: `Le 🎅 va 20 % plus vite (tour en ${f1(Math.max(MIN_LAP, lapTime() / 1.2))} s)`, k: 'reindeer' });
   else L.push({ w: 4, ic: '🎒', ti: 'Hotte plus grande', de: 'Le 🎅 ramasse 3 cadeaux de plus par atelier', k: 'hotte' });
   for (const t of ['forest', 'farm', 'mine', 'spin', 'forge', 'woodtoy', 'plush', 'train', 'robot']) {
@@ -284,13 +294,14 @@ function build() {
     + Array.from({ length: S.santas }, (_, k) => `<img class="sleigh" data-k="${k}" src="assets/${k ? 'mrs' : 'santa'}.svg" alt="">`).join('');
   const box = $('lines');
   box.innerHTML = LINES.map((l) => {
-    if (!S.b[l.id]) return `<div class="line locked ${l.fab}"><img src="assets/b/${l.id}.svg" alt=""><div><b>${l.nm}</b><small>🔒 à débloquer au 🔨 Chantier · 🎁 ${T[l.id].val} pièce</small></div></div>`;
+    if (!S.b[l.id]) return `<div class="line locked ${l.fab}" data-buy="${l.id}"><img src="assets/b/${l.id}.svg" alt=""><div class="lk"><b>${l.nm}</b><small>${l.chain.map((t) => T[t].e).join(' → ')} · 🎁 ${T[l.id].val} pièce</small></div><span class="lbuy"></span></div>`;
     let body = '';
     if (l.ext) body += `<div class="ext">${l.ext.map(([g, from]) => `<span class="chip" data-g="${g}">${GE[g]} <small>de ${T[from].e}</small><i></i></span>`).join('')}</div><div class="th" data-th="ext-${l.id}"></div>`;
     l.chain.forEach((t, i) => { if (i) body += `<div class="th" data-th="${l.chain[i - 1]}"></div>`; body += nodeHTML(t); });
     return `<div class="line ${l.fab}" data-line="${l.id}"><div class="lh"><b>${T[l.id].e} ${l.nm}</b><span class="ldiag"></span><span class="lrate"></span></div><div class="lb">${body}<div class="th" data-th="${l.id}"></div><div class="pile" data-pile="${l.id}"></div></div></div>`;
   }).join('');
   box.querySelectorAll('.bn').forEach((b) => { b.onclick = () => tryUp(b.dataset.t); });
+  box.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyLine(b.dataset.buy); });
   S.threads = {};
 }
 const SMALL = window.innerHeight < 760;
@@ -308,6 +319,8 @@ function render(dt) {
   if (S.gainT <= 0) {
     S.gainT = 0.5; S.gains = {};
     for (const t of Object.keys(S.b)) { const n = S.b[t]; if (n.lvl < S.fx.maxL) S.gains[t] = gainOf(() => { n.lvl++; }, () => { n.lvl--; }); }
+    S.lineGains = {};
+    for (const id of Object.keys(LINE_COST)) if (!S.b[id] && lineOk(id)) S.lineGains[id] = gainOf(() => applyCard({ k: 'line', line: id }), () => applyCard({ k: 'line', line: id }, true));
     S.santaGain = S.santaLvl < SANTA_MAXL && lap > MIN_LAP + 0.01 ? gainOf(() => { S.santaLvl++; }, () => { S.santaLvl--; }) : 0;
   }
   // ---- un seul goulot par ligne, expliqué simplement
@@ -330,6 +343,7 @@ function render(dt) {
   const opts = [];
   for (const [t, g] of Object.entries(S.gains || {})) if (g > 0.5) opts.push({ k: 'up', t, c: cost(S.b[t]), g });
   if (S.santaGain > 0.5) opts.push({ k: 'santa', c: santaCost(), g: S.santaGain });
+  for (const [id, g] of Object.entries(S.lineGains || {})) if (g > 0.5) opts.push({ k: 'line', t: id, c: LINE_COST[id], g });
   opts.sort((a, b) => b.g / b.c - a.g / a.c);
   const rate = Math.max(1, estimate()), left = S.goal - S.wallet;
   let best = opts[0] || null;
@@ -340,11 +354,11 @@ function render(dt) {
   const target = best && best.k === 'up' && !finish ? best.t : null;
   const A = $('advice');
   let ah, acls;
-  const nm = (o) => (o.k === 'santa' ? '🦌 les rennes' : `${T[o.t].e} ${T[o.t].nm}`);
+  const nm = (o) => (o.k === 'santa' ? '🦌 les rennes' : o.k === 'line' ? `la bande ${T[o.t].e} ${LINES.find((l) => l.id === o.t).nm}` : `${T[o.t].e} ${T[o.t].nm}`);
   if (S.pending) { ah = '🔨 Une carte t\'attend : touche le <b>Chantier</b> en bas'; acls = 'ch'; }
   else if (!best) { ah = '🏁 Tout est au max : laisse monter jusqu\'à l\'objectif'; acls = 'end'; }
   else if (finish) { ah = `🏁 N\'achète plus rien : il reste ${clock(left / rate)} avant l\'objectif`; acls = 'end'; }
-  else if (S.wallet >= best.c) { ah = `👉 Touche ici : améliore <b>${nm(best)}</b> <span class="ag">+${fmt(best.g)} 🎁/s</span> <span class="ac">${fmt(best.c)} 🎁</span>`; acls = 'buy'; }
+  else if (S.wallet >= best.c) { ah = `👉 Touche ici : ${best.k === 'line' ? 'construis' : 'améliore'} <b>${nm(best)}</b> <span class="ag">+${fmt(best.g)} 🎁/s</span> <span class="ac">${fmt(best.c)} 🎁</span>`; acls = 'buy'; }
   else { const eta = (best.c - S.wallet) / rate; ah = `💰 Économise pour <b>${nm(best)}</b> (+${fmt(best.g)} 🎁/s) · encore ${Math.ceil(eta)} s <i style="width:${Math.min(100, (S.wallet / best.c) * 100)}%"></i>`; acls = 'save'; }
   if (A.dataset.h !== ah) { A.dataset.h = ah; A.innerHTML = ah; }
   A.className = acls;
@@ -366,6 +380,12 @@ function render(dt) {
   });
   $('santaUp').classList.toggle('gl', santaGl);
   $('santaUp').classList.toggle('target', !!best && best.k === 'santa' && !finish);
+  document.querySelectorAll('[data-buy]').forEach((el) => {
+    const id = el.dataset.buy, c = LINE_COST[id], g = (S.lineGains || {})[id], ok = lineOk(id), can = ok && S.wallet >= c;
+    const h = !ok ? `🔒 d'abord ${T[LINE_NEED[id]].e}` : `🔨 ${fmt(c)} 🎁${g > 0.5 ? `<small>+${fmt(g)}/s</small>` : ''}`;
+    const b = el.querySelector('.lbuy'); if (b.dataset.h !== h) { b.dataset.h = h; b.innerHTML = h; }
+    el.classList.toggle('can', can); el.classList.toggle('best', !!best && best.k === 'line' && best.t === id && !finish);
+  });
   for (const l of LINES) {
     const d = document.querySelector(`[data-line="${l.id}"] .ldiag`); if (!d || !diag[l.id]) continue;
     if (d.textContent !== diag[l.id].txt) d.textContent = diag[l.id].txt;
@@ -460,7 +480,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     bound = true;
     $('cbtn').addEventListener('click', openPick);
     $('santaUp').addEventListener('click', upSanta);
-    $('advice').addEventListener('click', () => { const o = S && S.adv; if (!o || S.pending) { if (S && S.pending) openPick(); return; } if (o.k === 'santa') upSanta(); else tryUp(o.t); });
+    $('advice').addEventListener('click', () => { const o = S && S.adv; if (!o || S.pending) { if (S && S.pending) openPick(); return; } if (o.k === 'santa') upSanta(); else if (o.k === 'line') buyLine(o.t); else tryUp(o.t); });
     $('help').addEventListener('click', () => openHelp());
     $('helpOk').addEventListener('click', () => { $('helpOv').style.display = 'none'; if (S) S.timeScale = 1; });
     $('quit').addEventListener('click', () => { if (S && S.running && confirm('Abandonner la partie ?')) finish(true); });
