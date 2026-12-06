@@ -267,3 +267,16 @@
 .ev.hit .ei { animation: evhit .15s ease-out; }
 @keyframes evhit { 50% { transform: scale(1.3); } }
 .ev.bye { opacity: 0; pointer-events: none; }
+
+/* « Hue ! » : bouton à taper pour accélérer les rennes */
+.hue { cursor: pointer; border-radius: 16px; padding: 6px 6px 5px; background: #a93249; border: 2px dashed #fff2d6; color: #fff; touch-action: manipulation; user-select: none; -webkit-user-select: none; min-height: 64px; }
+.hue .hue-ic { font-size: 24px; line-height: 1; }
+.hue .lbl b { color: #fff; font-size: 13px; }
+.hue .hue-bar { height: 6px; margin: 3px 4px 1px; border-radius: 3px; background: #0005; overflow: hidden; }
+.hue .hue-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffd54f, #ff8a50); }
+.hue .hue-x { font-size: 10px; font-weight: 800; }
+.hue.tap .hue-ic { animation: ring .18s ease-out; }
+@keyframes ring { 30% { transform: rotate(-22deg) scale(1.2); } 70% { transform: rotate(18deg); } }
+.hue.hot { box-shadow: 0 0 14px #ffb74d; }
+#road { cursor: pointer; touch-action: manipulation; }
+.hue .lbl, .hue .hue-x { opacity: 1 !important; color: #fff !important; }

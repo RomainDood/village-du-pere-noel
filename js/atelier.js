@@ -255,7 +255,9 @@ function sim(dt) {
   }
   // le traîneau passe devant les maisons (une par atelier de jouets, réparties sur le tour)
   const houses = LINES.filter((l) => S.b[l.id]);
-  const prev = S.phase; S.phase += dt / lapTime();
+  // « Hue ! » : chaque tape chauffe les rennes (jusqu'à ×2), la chaleur retombe dès qu'on arrête
+  if (S.gt - S.hueT > 0.35) S.heat = Math.max(0, S.heat - dt * 0.45);
+  const prev = S.phase; S.phase += (dt * (1 + S.heat)) / lapTime();
   for (let k = 0; k < S.santas; k++) {
     const a = prev + k / S.santas, b = S.phase + k / S.santas;
     houses.forEach((l, i) => {
@@ -609,8 +611,10 @@ function render(dt) {
   $('wal').textContent = S.record ? '🏆 ' + clock(S.record) : '🏆 –';
   $('timer').textContent = '⏱ ' + clock(S.gt);
   $('timer').classList.toggle('late', !!S.record && S.gt > S.record);
-  $('goalTxt').innerHTML = `✨ <b>${S.syn.size}</b> / ${SYNERGIES.length + 1}<br><small>synergies</small>`;
-  $('lap').textContent = `🛷 tour ${f1(lap)} s`;
+  $('hueFill').style.width = S.heat * 100 + '%';
+  $('hueX').textContent = S.heat > 0.02 ? `🦌 ×${(1 + S.heat).toFixed(1).replace('.', ',')}` : 'tape vite';
+  $('hue').classList.toggle('hot', S.heat > 0.6);
+  $('lap').textContent = `🛷 tour ${f1(lap / (1 + S.heat))} s`;
   const lt = S.wish ? `💌 Lettre : les <b>${T[S.wish].e} ${T[S.wish].nm}</b> valent <b>×2</b> encore ${Math.ceil(S.wishUntil - S.gt)} s` : `💌 Prochaine lettre dans ${Math.max(0, Math.ceil(S.nextWish - S.gt))} s`;
   if ($('letter').dataset.h !== lt) { $('letter').dataset.h = lt; $('letter').innerHTML = `<span>${lt}</span>`; }
   $('letter').classList.toggle('on', !!S.wish);
@@ -653,7 +657,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     fx, onEnd, record, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, gt: 0, running: true, win: false,
     santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
-    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
+    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, heat: 0, hueT: -9, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
   };
   for (const t of ['wrap', 'forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
   refreshTalQuiet();
@@ -663,6 +667,9 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     $('santaUp').addEventListener('click', upSanta);
     $('advice').addEventListener('click', () => { const o = S && S.adv; if (!o || S.pending) { if (S && S.pending) openPick(); return; } if (o.k === 'santa') upSanta(); else if (o.k === 'line') buyLine(o.t); else tryUp(o.t); });
     $('help').addEventListener('click', () => openHelp());
+    const hue = (e) => { if (!S || !S.running || S.picking) return; e.preventDefault(); S.heat = Math.min(1, S.heat + 0.1); S.hueT = S.gt; const h = $('hue'); h.classList.remove('tap'); void h.offsetWidth; h.classList.add('tap'); if (navigator.vibrate) navigator.vibrate(6); };
+    $('hue').addEventListener('pointerdown', hue);
+    $('road').addEventListener('pointerdown', hue);
     $('helpOk').addEventListener('click', () => { $('helpOv').style.display = 'none'; if (S) S.timeScale = 1; });
     $('quit').addEventListener('click', () => { if (S && S.running && confirm('Abandonner la partie ?')) finish(true); });
     // les fils suivent la position réelle des boutons (taille d'écran, conseil sur 1 ou 2 lignes…)
