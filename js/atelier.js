@@ -269,15 +269,95 @@ function sim(dt) {
     S.wish = opts[Math.floor(S.wrng() * opts.length)]; S.wishUntil = S.gt + 15; S.nextWish = S.gt + 22;
   }
   if (S.gt > S.wishUntil) S.wish = null;
+  events();
   while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouvelle carte au Chantier : touche le gros bouton en bas !'); }
   for (const m of [0.25, 0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.25 ? `🧵 Un quart du chemin en ${clock(S.gt)} !` : m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : économise pour finir !`); }
+}
+// ---------- petits événements à toucher (mêmes moments et mêmes cibles pour tout le monde)
+// ⭐ étoile filante : la toucher → cadeaux ×2 pendant 8 s
+// 🎁 cadeau surprise : le taper 10 fois → ~8 s de production d'un coup
+// 😈 Grinch : le taper 3 fois avant qu'il atteigne une maison, sinon il vole les cadeaux qui y attendent
+const EV_ORDER = ['star', 'gift', 'grinch'], EV_FIRST = 10, EV_EVERY = 14;
+const EV_DUR = { star: 3.2, gift: 6, grinch: 5.5 };
+function events() {
+  if (!S.ev && S.gt >= S.nextEv) {
+    const k = EV_ORDER[S.evN % 3]; S.evN++; S.nextEv = S.gt + EV_EVERY;
+    const ev = { k, t0: S.gt, y: 0.15 + S.erng() * 0.6, taps: 0 };
+    const built = LINES.filter((l) => S.b[l.id]);
+    if (k === 'grinch') ev.house = Math.floor(S.erng() * built.length);
+    if (k === 'gift') ev.x = 0.2 + S.erng() * 0.6;
+    S.ev = ev; spawnEv(ev);
+  }
+  const ev = S.ev; if (!ev) return;
+  if (S.gt - ev.t0 >= EV_DUR[ev.k]) {
+    if (ev.k === 'grinch') grinchSteals(ev);
+    endEv();
+  }
+}
+function evReward(sec) { return Math.round(Math.max(150, estimate() * sec)); }
+function spawnEv(ev) {
+  const el = document.createElement('div');
+  el.className = 'ev ev-' + ev.k;
+  el.innerHTML = ev.k === 'star' ? '<span class="ei">⭐</span><span class="et">Touche-moi !</span>'
+    : ev.k === 'gift' ? '<img class="ei" src="assets/g/cadeau.svg" alt=""><span class="et">Tape vite ! <b>0</b>/10</span>'
+    : '<span class="ei">😈</span><span class="et">Grinch ! tape-le <b>3</b>×</span>';
+  el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); tapEv(); });
+  $('scr-game').appendChild(el); ev.el = el;
+  ding(true);
+}
+function tapEv() {
+  const ev = S && S.ev; if (!ev || !S.running) return;
+  ev.taps++;
+  if (ev.k === 'star') {
+    S.starUntil = S.gt + 8; chime(); confetti(20);
+    popAt(ev.el, '⭐ cadeaux ×2 pendant 8 s !', 'gold'); toast('⭐ Étoile attrapée : tous les cadeaux comptent double 8 s !'); endEv(); return;
+  }
+  if (ev.k === 'gift') {
+    ding(false);
+    ev.el.querySelector('b').textContent = ev.taps;
+    ev.el.style.setProperty('--s', 1 + ev.taps * 0.07);
+    ev.el.classList.remove('hit'); void ev.el.offsetWidth; ev.el.classList.add('hit');
+    if (ev.taps >= 10) { const v = evReward(8); gain(v); chime(); confetti(36); popAt(ev.el, `🎁 +${fmt(v)} !`, 'gold'); endEv(); }
+    return;
+  }
+  // Grinch
+  ding(false);
+  ev.el.querySelector('b').textContent = Math.max(0, 3 - ev.taps);
+  ev.el.classList.remove('hit'); void ev.el.offsetWidth; ev.el.classList.add('hit');
+  if (ev.taps >= 3) { const v = evReward(3); gain(v); chime(); popAt(ev.el, `😈 chassé ! +${fmt(v)}`, 'ok'); toast('😈 Grinch chassé : il lâche son butin !'); endEv(); }
+}
+function grinchSteals(ev) {
+  const built = LINES.filter((l) => S.b[l.id]), l = built[ev.house % built.length]; if (!l) return;
+  const n = S.b[l.id], q = Math.floor(n.stock);
+  n.stock = 0;
+  const h = document.querySelectorAll('#road .house')[ev.house % built.length];
+  popAt(h || ev.el, q ? `😈 a volé ${q} ${T[l.id].e}` : '😈 rien à voler !', 'no');
+  if (q) toast(`😈 Le Grinch a volé les cadeaux de la maison ${T[l.id].e} !`);
+}
+function gain(v) { S.score += v; S.wallet += v; S.bestWal = Math.max(S.bestWal, S.wallet); S.hist.push([S.gt, v]); }
+function endEv() { const ev = S.ev; if (ev && ev.el) { const el = ev.el; el.classList.add('bye'); setTimeout(() => el.remove(), 300); } S.ev = null; }
+function renderEv() {
+  const ev = S.ev; if (!ev || !ev.el) return;
+  const g = $('scr-game').getBoundingClientRect(), f = $('fab').getBoundingClientRect();
+  const p = Math.min(1, (S.gt - ev.t0) / EV_DUR[ev.k]);
+  let x, y;
+  if (ev.k === 'star') { x = -40 + p * (g.width + 80); y = f.top - g.top + ev.y * f.height - Math.sin(p * Math.PI) * 30; }
+  else if (ev.k === 'gift') { x = ev.x * g.width; y = f.top - g.top + Math.min(1, p * 4) * ev.y * f.height; ev.el.classList.toggle('late', p > 0.7); }
+  else {
+    const hs = document.querySelectorAll('#road .house'), h = hs[ev.house % Math.max(1, hs.length)];
+    const hr = h ? h.getBoundingClientRect() : { left: g.width / 2, top: f.bottom, width: 0, height: 0 };
+    const tx = hr.left - g.left + hr.width / 2, ty = hr.top - g.top - 10;
+    x = 50 + p * (tx - 50); y = ty - 30 + Math.abs(Math.sin(p * 18)) * -6;
+  }
+  ev.el.style.left = x + 'px'; ev.el.style.top = y + 'px';
 }
 function collect(t, i) {
   const n = S.b[t], q = Math.floor(n.stock);
   if (q < 1) return;
   const dbl = Math.min(n.dbl, q), wish = S.wish === t ? 2 : 1;
   n.stock -= q; n.dbl -= dbl;
-  const v = (giftVal(t) * q + giftVal(t) * dbl * (S.fx.rainbow ? 2 : 1)) * wish;
+  const star = S.gt < S.starUntil ? 2 : 1;
+  const v = (giftVal(t) * q + giftVal(t) * dbl * (S.fx.rainbow ? 2 : 1)) * wish * star;
   S.score += v; S.wallet += v; S.bestWal = Math.max(S.bestWal, S.wallet); S.hist.push([S.gt, v]);
   S.gifts += q; S.delivered.add(t); S.chProg += q * S.fx.chMul * TM('ch');
   if (S.fx.ho) { S.hoCnt += q; if (S.hoCnt >= S.hoNeed) { S.hoCnt -= S.hoNeed; S.hoNeed += 10; S.hoUntil = S.gt + 3; } }
@@ -324,8 +404,8 @@ function build() {
   fab.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyLine(b.dataset.buy); });
   fab.querySelectorAll('.cell, .pool').forEach((el) => {
     const key = el.dataset.cell || 'p-' + el.dataset.pool;
-    el.onpointerenter = () => { clearTimeout(S.focusT); focus(key); };
-    el.onpointerleave = (e) => { clearTimeout(S.focusT); S.focusT = setTimeout(() => focus(null), e.pointerType === 'mouse' ? 0 : 1600); };
+    el.onpointerenter = () => { if (!S) return; clearTimeout(S.focusT); focus(key); };
+    el.onpointerleave = (e) => { if (!S) return; clearTimeout(S.focusT); S.focusT = setTimeout(() => focus(null), e.pointerType === 'mouse' ? 0 : 1600); };
   });
   S.threads = {};
   layoutLinks(); S.relay = 2; // et encore une fois quand les étiquettes ont leur texte
@@ -370,6 +450,7 @@ function layoutLinks() {
 function layoutSig() { return [...document.querySelectorAll('#fab .floor, #road')].map((e) => { const r = e.getBoundingClientRect(); return Math.round(r.top) + ':' + Math.round(r.height); }).join(','); }
 // toucher / survoler un bâtiment ou une réserve : ses entrées et sorties ressortent, le reste s'efface
 function focus(key) {
+  if (!S) return;
   if (!S) return;
   S.focus = key; const fab = $('fab');
   fab.classList.toggle('focus', !!key);
@@ -524,7 +605,7 @@ function render(dt) {
   const hr = S.hist.reduce((s, x) => s + x[1], 0) / 4; if (S.gt > 4) S.peak = Math.max(S.peak, hr);
   $('score').innerHTML = '🎁 ' + fmt(S.wallet) + ` <small>/ ${fmt(S.goal)}</small>`;
   const gp = Math.min(1, S.wallet / S.goal); $('goalfill').style.width = gp * 100 + '%'; $('goalbar').className = gp > 0.8 ? 'near' : '';
-  $('rate').textContent = '≈ +' + fmt(hr) + ' 🎁/s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
+  $('rate').textContent = '≈ +' + fmt(hr) + ' 🎁/s' + (S.gt < S.hoUntil ? '  🎺×2' : '') + (S.gt < S.starUntil ? `  ⭐×2 ${Math.ceil(S.starUntil - S.gt)} s` : '');
   $('wal').textContent = S.record ? '🏆 ' + clock(S.record) : '🏆 –';
   $('timer').textContent = '⏱ ' + clock(S.gt);
   $('timer').classList.toggle('late', !!S.record && S.gt > S.record);
@@ -550,11 +631,12 @@ function frame(now) {
     if (S.wallet >= S.goal) { S.win = true; render(raw); finish(false); return; }
     if (S.gt >= MAX_TIME) { finish(false); return; }
   }
-  render(raw);
+  render(raw); renderEv();
   S.raf = requestAnimationFrame(frame);
 }
 function finish(aborted) {
   S.running = false; $('pick').style.display = 'none'; cancelAnimationFrame(S.raf);
+  if (S.ev) endEv();
   const res = {
     score: Math.floor(S.score), win: !!S.win, time: S.gt, goal: S.goal, best: Math.floor(Math.min(S.bestWal, S.goal)), aborted, gifts: S.gifts, peak: S.peak, ups: S.ups,
     buildings: Object.values(S.b).reduce((s, n) => s + n.cnt, 0), syn: [...S.syn].map((id) => (SYNERGIES.find((c) => c.id === id) || SECRET).n),
@@ -571,7 +653,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     fx, onEnd, record, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, gt: 0, running: true, win: false,
     santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
-    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
+    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
   };
   for (const t of ['wrap', 'forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
   refreshTalQuiet();

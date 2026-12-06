@@ -250,3 +250,20 @@
 .pool, .pool:is(*) { height: 36px !important; width: min(100%, 104px) !important; grid-template-rows: 1fr 5px; padding-top: 2px; padding-bottom: 3px; }
 .pool .pt { overflow: visible; }
 .pool .pt small { font-size: 9.5px; white-space: nowrap; } .pool .pt b { font-size: 11.5px; }
+/* --- surprises à toucher */
+.ev { position: absolute; z-index: 42; transform: translate(-50%, -50%) scale(var(--s, 1)); display: flex; flex-direction: column; align-items: center; cursor: pointer;
+  touch-action: manipulation; -webkit-tap-highlight-color: transparent; padding: 6px; transition: opacity .3s; }
+.ev .ei { font-size: 40px; line-height: 1; filter: drop-shadow(0 3px 0 #0006); }
+.ev img.ei { width: 62px; height: 62px; }
+.ev .et { margin-top: 2px; font-size: 11px; font-weight: 800; white-space: nowrap; background: #fff2d6; color: #7a2433; border: 1.5px dashed #a93249; border-radius: 9px; padding: 1px 7px; }
+.ev-star .ei { font-size: 46px; animation: tw .35s ease-in-out infinite alternate; filter: drop-shadow(0 0 10px #ffe082) drop-shadow(-24px 0 6px #ffe08266); }
+@keyframes tw { to { transform: rotate(20deg) scale(1.12); } }
+.ev-gift .ei { animation: wob .5s ease-in-out infinite alternate; }
+.ev-gift.late .ei { animation-duration: .18s; }
+@keyframes wob { from { transform: rotate(-8deg); } to { transform: rotate(8deg); } }
+.ev-grinch .ei { font-size: 42px; filter: hue-rotate(-150deg) saturate(1.6) drop-shadow(0 3px 0 #0006); animation: hop .3s ease-in-out infinite alternate; }
+@keyframes hop { to { transform: translateY(-5px); } }
+.ev-grinch .et { background: #2e7d32; color: #fff; border-color: #c8e6c9; }
+.ev.hit .ei { animation: evhit .15s ease-out; }
+@keyframes evhit { 50% { transform: scale(1.3); } }
+.ev.bye { opacity: 0; pointer-events: none; }
