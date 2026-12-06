@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f2a44">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Village du Père Noël">
+<title>🏅 Atelier du Père Noël – Stratégies</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎅</text></svg>">
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/atelier.css">
+</head>
+<body data-mode="atelier" data-variant="strat">
+<div id="app">
+
+  <section id="scr-home" class="screen home">
+    <div class="hd"><h1>🏅 Atelier · Stratégies</h1><span class="pill snd" id="snd">🔊</span></div>
+    <div class="h-hero">
+      <div class="h-santa">🎅</div>
+      <div class="h-goal">Fabrique <b id="hGoal"></b> 🎁<br>le plus vite possible !</div>
+      <div class="h-rec" id="hRec"></div>
+      <div class="h-last" id="hLast"></div>
+    </div>
+    <div class="h-rules">
+      <div>🏅 Certains bâtiments gagnent un <b>écusson</b> à un niveau précis (affiché sous le bouton). Tu n'as la place que pour <b>3 écussons</b> : choisis ta voie ! Les 2 écussons d'une même voie = <b>voie complète</b> : tous les jouets +30 %.</div>
+      <div class="voies">
+        <div><b>🌲 Bois</b><small>🪚 Scierie : 🌲 niv.4 → 🪵 ×2<br>🎠 Train de jouets : 🪀 niv.5 → 🪀 ×4</small></div>
+        <div><b>🧶 Douceur</b><small>🧶 Laine épaisse : 🪡 niv.4 → 🧣 ×2,5<br>🐻 Ours géant : 🧸 niv.4 → 🧸 ×4</small></div>
+        <div><b>⚙️ Mécanique</b><small>🏭 Haut-fourneau : 🔥 niv.4 → ⚙️ ×2,5<br>🦾 Robot-lutin : 🤖 niv.2 → jouets +60 %</small></div>
+        <div><b>🎀 Express</b><small>🎀 Nœud express : 🎀 niv.4 → 🎅 ramasse ×3<br>⚡ Tournée éclair : 🦌 niv.4 → tour en 1,5 s</small></div>
+      </div>
+    </div>
+    <div class="go" id="play">▶️ C'est parti !</div>
+    <a class="other" href="atelier.html">🧵 Atelier classique (sans écussons)</a>
+    <div class="reset" id="reset">Effacer mon record</div>
+  </section>
+
+  <section id="scr-game" class="screen game atl">
+    <div class="hud"><span class="pill" id="sewn">🏅</span><span class="pill wal" id="wal">🏆 –</span><span class="pill timer" id="timer">⏱ 0:00</span><span class="pill" id="help">❓</span><span class="pill quit" id="quit">✖</span></div>
+    <div id="score">🎁 0</div><div id="goalbar"><i id="goalfill"></i></div><div id="rate">&nbsp;</div>
+    <div id="advice"></div>
+    <div id="letter"></div>
+    <div id="fab">
+      <svg id="links" aria-hidden="true"><g id="lk"></g><g id="parts"></g></svg>
+      <div id="tiers"></div>
+      <div id="road"></div>
+    </div>
+    <div class="bottom">
+      <div class="side santaUp" id="santaUp"><div class="su-ic">🦌</div><div class="lbl">Rennes <b id="santaLvl">niv. 1</b></div><div class="su-cost" id="santaCost"></div><span class="bdg" id="santaBdg"></span></div>
+      <div id="cbtn"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="42" fill="none" stroke="#fff2d6" stroke-opacity=".3" stroke-width="7" stroke-dasharray="3 4"/><circle id="gring" cx="46" cy="46" r="42" fill="none" stroke="#ff9800" stroke-width="7" stroke-linecap="round" transform="rotate(-90 46 46)" stroke-dasharray="0 264"/></svg><div id="gcore">🔨<small id="glab">0 %</small></div><div id="gcount">0</div></div>
+      <div class="side hue" id="hue"><div class="hue-ic">🔔</div><div class="lbl"><b>Hue !</b></div><div class="hue-bar"><i id="hueFill"></i></div><div class="hue-x" id="hueX">tape vite</div></div>
+    </div>
+    <div id="toast"></div>
+    <div class="ov" id="helpOv"><div class="hcard">
+      <div class="ptitle">🧵 Comment ça marche ?</div>
+      <div class="hrow"><b>🎯</b><span>Fabrique <b>150 000 🎁</b> le plus vite possible. Les 🎁 servent aussi à acheter.</span></div>
+      <div class="hrow"><b>🧵</b><span>L'atelier a <b>3 étages</b> : les <b>ressources</b> en haut, la <b>transformation</b> au milieu, les <b>ateliers de jouets</b> en bas. Les fils montrent qui prend quoi ; les jouets partent ensuite chez le 🎅.</span></div>
+      <div class="hrow"><b>🪵</b><span>Entre les étages, les <b>réserves</b> sont partagées : 🪵 sert à 🪀 et 🚂, ⚙️ à 🚂 et 🤖, 🧣 à 🤖 et 🧸, et chaque cadeau prend un <b>🎀 ruban</b>. Barre <b>rouge</b> = il en manque, <b>orange</b> = il y en a trop.</span></div>
+      <div class="hrow"><b class="hg">🔻</b><span>Le bouton entouré de <b>rouge</b> est le <b>goulot</b> : l'étiquette sous chaque jouet dit ce qui le freine. L'améliorer rapporte le plus.</span></div>
+      <div class="hrow"><b>📦</b><span>Si un jouet attend le 🎅, améliore les <b>rennes 🦌</b> (en bas à gauche).</span></div>
+      <div class="hrow"><b>👉</b><span>Pas sûr ? Suis le <b>conseil du lutin</b> en haut : touche-le pour acheter. Garde le doigt sur un bouton pour voir ses fils.</span></div>
+      <div class="hrow"><b>🔨</b><span>Les ateliers gris s'<b>achètent avec tes 🎁</b> quand tu veux. Le <b>Chantier</b> (rempli par les cadeaux) offre des renforts gratuits.</span></div>
+      <div class="hrow"><b>🧺</b><span>Les <b>étiquettes entre les étages</b> sont les réserves : elles disent si une ressource <b>suffit ✓</b>, <b>manque</b> (rouge : améliore celui qui la produit) ou est <b>en trop</b>. La barre = la part des besoins couverte.</span></div>
+      <div class="hrow"><b>⭐</b><span>Surprises à toucher vite : <b>⭐ étoile filante</b> (cadeaux ×2), <b>🎁 cadeau surprise</b> (tape 10 fois), <b>😈 Grinch</b> (tape-le 3 fois avant qu'il vole une maison) !</span></div>
+      <div class="hrow"><b>🔔</b><span><b>Tape vite sur « Hue ! »</b> (ou sur la route) : les rennes accélèrent, jusqu'à ×2. La jauge redescend dès que tu t'arrêtes.</span></div>
+      <div class="hrow"><b>🏅</b><span>Les petits <b>écussons</b> sous les boutons indiquent le niveau à atteindre. Arrivé à ce niveau, l'écusson se coud tout seul (en haut à gauche). <b>3 places seulement</b> : les premiers atteints gagnent.</span></div>
+      <div class="go" id="helpOk">Compris !</div>
+    </div></div>
+    <div class="ov" id="pick"><div class="ptitle">🔨 Chantier : choisis une carte</div><div id="cards"></div><div class="psub">⏳ Le temps est ralenti</div></div>
+  </section>
+
+  <section id="scr-end" class="screen end">
+    <div class="e-scroll">
+      <div class="e-hero">
+        <div class="e-santa">🎅</div>
+        <div class="e-title" id="endTitle">Ho ho ho !</div>
+        <div class="e-score"><span>⏱</span><b id="endScore">0</b></div>
+        <div class="e-rec" id="endRecord"></div>
+      </div>
+      <div class="stats" id="endStats"></div>
+      <div class="blk"><div class="blk-h"><span>🏆 Tes meilleurs temps</span></div><div id="endTop"></div></div>
+    </div>
+    <div class="e-actions">
+      <div class="go" id="endAgain">🔁 Rejouer</div>
+      <div class="go ghost" id="endHome">🏠 Accueil</div>
+    </div>
+  </section>
+
+</div>
+<script type="module" src="js/atelier-main.js"></script>
+</body>
+</html>

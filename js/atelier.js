@@ -9,6 +9,41 @@ import { rng } from './map.js';
 import { ding, chime, buy, unlock } from './sfx.js';
 
 export const ATELIER = document.body.dataset.mode === 'atelier';
+// Page « Stratégies » : écussons brodés gagnés à certains niveaux, 3 maximum par partie
+export const STRAT = document.body.dataset.variant === 'strat';
+export const MAX_SEWN = 3;
+export const BADGES = [
+  { id: 'scierie', v: '🌲 Bois', t: 'forest', lvl: 4, e: '🪚', n: 'Scierie', d: 'la forêt produit 🪵 ×2' },
+  { id: 'jouets', v: '🌲 Bois', t: 'woodtoy', lvl: 5, e: '🎠', n: 'Train de jouets', d: 'les 🪀 valent ×4' },
+  { id: 'laine', v: '🧶 Douceur', t: 'spin', lvl: 4, e: '🧶', n: 'Laine épaisse', d: 'la filature produit 🧣 ×2,5' },
+  { id: 'ours', v: '🧶 Douceur', t: 'plush', lvl: 4, e: '🐻', n: 'Ours géant', d: 'les 🧸 valent ×4' },
+  { id: 'fourneau', v: '⚙️ Mécanique', t: 'forge', lvl: 4, e: '🏭', n: 'Haut-fourneau', d: 'la forge produit ⚙️ ×2,5' },
+  { id: 'lutin', v: '⚙️ Mécanique', t: 'robot', lvl: 2, e: '🦾', n: 'Robot-lutin', d: 'tous les ateliers de jouets +60 %' },
+  { id: 'noeud', v: '🎀 Express', t: 'wrap', lvl: 4, e: '🎀', n: 'Nœud express', d: 'le 🎅 ramasse ×3 dans chaque maison' },
+  { id: 'eclair', v: '🎀 Express', t: 'santa', lvl: 4, e: '⚡', n: 'Tournée éclair', d: 'le traîneau peut faire un tour en 1,5 s' },
+];
+const bLvl = (t) => (t === 'santa' ? S.santaLvl : S.b[t] ? S.b[t].lvl : 0);
+// actif si cousu, ou si son niveau est atteint et qu'il reste une place (ainsi les gains affichés tiennent compte du palier)
+const badge = (id) => {
+  if (!STRAT || !S) return false;
+  if (S.sewn.has(id)) return true;
+  const b = BADGES.find((x) => x.id === id);
+  return S.sewn.size < MAX_SEWN && bLvl(b.t) >= b.lvl;
+};
+// voie complète : les 2 écussons d'une même voie → tous les ateliers de jouets +30 %
+function fullVoie() {
+  const on = BADGES.filter((b) => badge(b.id));
+  return on.some((b) => on.filter((x) => x.v === b.v).length >= 2);
+}
+function sewBadges() {
+  if (!STRAT) return;
+  for (const b of BADGES) {
+    if (S.sewn.has(b.id) || S.sewn.size >= MAX_SEWN || bLvl(b.t) < b.lvl) continue;
+    S.sewn.add(b.id); S.dirty = true; chime(); confetti(30);
+    const full = BADGES.filter((x) => x.v === b.v).every((x) => S.sewn.has(x.id));
+    toast(full ? `🏆 Voie ${b.v} complète : tous les jouets +30 % !` : `🏅 Écusson cousu : ${b.e} ${b.n} — ${b.d} ! (${S.sewn.size}/${MAX_SEWN})`);
+  }
+}
 // Les bonus de départ liés au placement prennent un sens « atelier »
 if (ATELIER) {
   const ALT = {
@@ -70,8 +105,8 @@ function calcTal(bump) {
   const L = {}, add = {}, tal = {}, syn = {};
   for (const t of GIFTS) L[t] = S.b[t] ? S.b[t].lvl + (bump === t ? 1 : 0) : 0;
   for (const t of GIFTS) { if (!L[t]) continue; const v = TALENTS[t].per * step(L[t]); tal[t] = v; add[TALENTS[t].k] = (add[TALENTS[t].k] || 0) + v; }
-  for (const c of SYNERGIES) { const m = Math.max(0, Math.min(L[c.a], L[c.b]) - 1); syn[c.id] = m; if (m) add[c.k] = (add[c.k] || 0) + c.per * m; }
-  const secret = GIFTS.every((t) => L[t] >= SECRET.need), mul = {};
+  for (const c of STRAT ? [] : SYNERGIES) { const m = Math.max(0, Math.min(L[c.a], L[c.b]) - 1); syn[c.id] = m; if (m) add[c.k] = (add[c.k] || 0) + c.per * m; }
+  const secret = !STRAT && GIFTS.every((t) => L[t] >= SECRET.need), mul = {};
   for (const k of Object.keys(CAPS)) mul[k] = Math.min(CAPS[k], (1 + (add[k] || 0)) * (secret && ['santa', 'src', 'val'].includes(k) ? 1.25 : 1));
   mul.cost = Math.max(0.4, 1 + (add.cost || 0));
   return { L, tal, syn, secret, mul };
@@ -94,13 +129,15 @@ function refreshTal() {
 const lvlSpd = (n) => 1 + 0.6 * (n.lvl - 1);
 const cost = (n) => Math.round(T[n.t].cost * Math.pow((T[n.t].grow || 2) + 0.8, n.lvl - 1) * S.fx.costMul * TM('cost'));
 const santaSpeed = () => S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer * TM('santa');
-const lapTime = () => Math.max(MIN_LAP, LAP0 / santaSpeed());
+const lapTime = () => Math.max(badge('eclair') ? 1.5 : MIN_LAP, LAP0 / santaSpeed());
 const santaCost = () => Math.round(50 * Math.pow(2.5, S.santaLvl - 1) * S.fx.costMul * TM('cost'));
 // ce que le 🎅 ramasse par passage dans une maison (ne dépend pas du nombre d'ateliers)
-const gcap = (t) => (4 + S.b[t].lvl + S.hotte + S.fx.hotte) * (S.fx.lots ? 2 : 1);
+const gcap = (t) => (4 + S.b[t].lvl + S.hotte + S.fx.hotte) * (S.fx.lots ? 2 : 1) * (badge('noeud') ? 3 : 1);
 function giftVal(t) {
   let v = T[t].val;
   if (S.fx.gold) { if (t === 'woodtoy') v = 5; else if (v >= 40) v *= 1.5; }
+  if (t === 'woodtoy' && badge('jouets')) v *= 4;
+  if (t === 'plush' && badge('ours')) v *= 4;
   return v * TM('val');
 }
 const lineOf = (t) => LINES.find((l) => l.chain.includes(t));
@@ -112,6 +149,12 @@ function capOf(n) {
   if (k === 'gift') { if (n.t === 'woodtoy' || n.t === 'plush') m *= TM('toy'); if (S.fx.tree) m *= 1.15; }
   if (S.fx.lots) m *= 0.85;
   if (S.fx.garden && line.chain.every((t) => S.b[t] && S.b[t].lvl >= 2)) m *= 1.25;
+  if (STRAT) {
+    if (n.t === 'forest' && badge('scierie')) m *= 2;
+    if ((n.t === 'spin' && badge('laine')) || (n.t === 'forge' && badge('fourneau'))) m *= 2.5;
+    if (k === 'gift' && badge('lutin')) m *= 1.6;
+    if (k === 'gift' && fullVoie()) m *= 1.3;
+  }
   if (S.gt < S.hoUntil) m *= 2;
   return m;
 }
@@ -271,7 +314,7 @@ function sim(dt) {
     S.wish = opts[Math.floor(S.wrng() * opts.length)]; S.wishUntil = S.gt + 15; S.nextWish = S.gt + 22;
   }
   if (S.gt > S.wishUntil) S.wish = null;
-  events();
+  events(); sewBadges();
   while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouvelle carte au Chantier : touche le gros bouton en bas !'); }
   for (const m of [0.25, 0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.25 ? `🧵 Un quart du chemin en ${clock(S.gt)} !` : m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : économise pour finir !`); }
 }
@@ -383,8 +426,20 @@ const FLOORS = [
 ];
 const SLOTS = FLOORS.flatMap((f) => f.ts || []).map(([t]) => t);
 const gcol = (c) => `grid-column:${2 * c + 1}/span 2`;
+function renderBdg(el, t) {
+  if (!el) return;
+  const b = BADGES.find((x) => x.t === t);
+  let h = '', cls = 'bdg';
+  if (b) {
+    if (S.sewn.has(b.id)) { h = b.e; cls += ' on'; }
+    else if (S.sewn.size < MAX_SEWN) { const left = b.lvl - bLvl(t); h = `${b.e}<small>${b.lvl}</small>`; if (left === 1) cls += ' next'; }
+    el.title = `${b.e} ${b.n} (niv. ${b.lvl}) : ${b.d}`;
+  }
+  if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
+  el.className = cls;
+}
 function nodeHTML(t) {
-  return `<button class="bn ${T[t].kind}" data-t="${t}" title="${T[t].nm}"><span class="ring"></span><img src="assets/b/${t}.svg" alt="${T[t].nm}"><span class="lv"></span><span class="cnt"></span><span class="upb"></span><span class="st"></span></button>`;
+  return `<button class="bn ${T[t].kind}" data-t="${t}" title="${T[t].nm}"><span class="ring"></span><img src="assets/b/${t}.svg" alt="${T[t].nm}"><span class="lv"></span><span class="cnt"></span><span class="upb"></span><span class="st"></span><span class="bdg"></span></button>`;
 }
 function cellHTML(t, c) {
   const k = T[t].kind;
@@ -545,7 +600,14 @@ function render(dt) {
     b.classList.toggle('gl', !!glT[t]); b.classList.toggle('poor', !can);
     b.querySelector('.st').textContent = glT[t] ? (SMALL ? '🔻' : '🔻 goulot') : '';
     b.title = T[t].nm + (glT[t] ? ' : goulot, c\'est lui qui freine' : '');
+    if (STRAT) renderBdg(b.querySelector('.bdg'), t);
   });
+  if (STRAT) {
+    renderBdg($('santaBdg'), 'santa');
+    const sw = [...S.sewn].map((id) => BADGES.find((x) => x.id === id));
+    const h = Array.from({ length: MAX_SEWN }, (_, i) => sw[i] ? `<span class="sw on" title="${sw[i].n}">${sw[i].e}</span>` : '<span class="sw">○</span>').join('');
+    if ($('sewn').dataset.h !== h) { $('sewn').dataset.h = h; $('sewn').innerHTML = '🏅 ' + h; }
+  }
   $('santaUp').classList.toggle('gl', santaGl);
   $('santaUp').classList.toggle('target', !!best && best.k === 'santa' && !finish);
   // réserves entre les étages : production vs demande de chaque ressource
@@ -614,7 +676,7 @@ function render(dt) {
   $('hueFill').style.width = S.heat * 100 + '%';
   $('hueX').textContent = S.heat > 0.02 ? `🦌 ×${(1 + S.heat).toFixed(1).replace('.', ',')}` : 'tape vite';
   $('hue').classList.toggle('hot', S.heat > 0.6);
-  $('lap').textContent = `🛷 tour ${f1(lap / (1 + S.heat))} s`;
+  if ($('lap')) $('lap').textContent = `🛷 tour ${f1(lap / (1 + S.heat))} s`;
   const lt = S.wish ? `💌 Lettre : les <b>${T[S.wish].e} ${T[S.wish].nm}</b> valent <b>×2</b> encore ${Math.ceil(S.wishUntil - S.gt)} s` : `💌 Prochaine lettre dans ${Math.max(0, Math.ceil(S.nextWish - S.gt))} s`;
   if ($('letter').dataset.h !== lt) { $('letter').dataset.h = lt; $('letter').innerHTML = `<span>${lt}</span>`; }
   $('letter').classList.toggle('on', !!S.wish);
@@ -642,6 +704,7 @@ function finish(aborted) {
   S.running = false; $('pick').style.display = 'none'; cancelAnimationFrame(S.raf);
   if (S.ev) endEv();
   const res = {
+    badges: [...S.sewn].map((id) => BADGES.find((x) => x.id === id)),
     score: Math.floor(S.score), win: !!S.win, time: S.gt, goal: S.goal, best: Math.floor(Math.min(S.bestWal, S.goal)), aborted, gifts: S.gifts, peak: S.peak, ups: S.ups,
     buildings: Object.values(S.b).reduce((s, n) => s + n.cnt, 0), syn: [...S.syn].map((id) => (SYNERGIES.find((c) => c.id === id) || SECRET).n),
   };
@@ -657,7 +720,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     fx, onEnd, record, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, gt: 0, running: true, win: false,
     santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
-    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, heat: 0, hueT: -9, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
+    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, sewn: new Set(), heat: 0, hueT: -9, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
   };
   for (const t of ['wrap', 'forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
   refreshTalQuiet();
