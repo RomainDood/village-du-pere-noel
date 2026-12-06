@@ -5,8 +5,9 @@ const NS = 'http://www.w3.org/2000/svg';
 const MINX = 28, MAXX = 272, MINY = 54, MAXY = 396, MAPH = 420, TRAYY = 446;
 // ?d=30 dans l'URL raccourcit la partie (pratique pour tester).
 const DURATION = Number(new URLSearchParams(location.search).get('d')) || 90;
-const CH = [4, 10, 18, 28, 40, 55, 72, 92, 115, 140, 170, 205, 245, 290, 340, 400];
-const chT = (i) => (i < CH.length ? CH[i] : CH[CH.length - 1] + 60 * (i - CH.length + 1));
+// Nombre de cadeaux livrés pour chaque palier du Chantier (espacés pour laisser le temps d'améliorer).
+const CH = [6, 18, 36, 60, 90, 130, 180, 240, 310, 390, 480, 580];
+const chT = (i) => (i < CH.length ? CH[i] : CH[CH.length - 1] + 120 * (i - CH.length + 1));
 const COL = { ok: '#69f0ae', starve: '#ef5350', heat: '#ff7043', jam: '#ff9800', idle: '#90a4ae', sur: '#78909c', full: '#ffd54f', gl: '#ff1744' };
 const LCOL = { full: '#ffd54f', sur: '#b0bec5', jam: '#ffb74d', gl: '#ff8a80', starve: '#ff8a80' };
 
