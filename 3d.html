@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0f2a44">
+<title>🎅 Village du Père Noël – plateau 3D (maquette)</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🎅</text></svg>">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap">
+<style>
+  html, body { margin: 0; height: 100%; background: #0d1f30; overflow: hidden; font-family: 'Fredoka', system-ui, sans-serif; color: #fff5df; user-select: none; -webkit-user-select: none; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; display: block; }
+  .hud { position: fixed; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 10px); display: flex; justify-content: center; gap: 8px; pointer-events: none; }
+  .pill { background: #31594d; border: 1.5px dashed #fff2d6; border-radius: 14px; padding: 6px 12px; font-weight: 700; box-shadow: 0 3px 0 #1d3a31; }
+  .pill.r { background: #a93249; box-shadow: 0 3px 0 #762738; }
+  .pill.s { background: #e4b85e; color: #4a2c12; box-shadow: 0 3px 0 #9c7631; border-color: #fff8e7; font-size: 18px; }
+  .tag { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 14px); display: flex; gap: 8px; }
+  .tag a, .tag span { background: #4e342e; border: 1.5px dashed #fff2d6; border-radius: 14px; padding: 9px 14px; font-weight: 700; color: #fff5df; text-decoration: none; box-shadow: 0 3px 0 #2b1d19; font-size: 14px; white-space: nowrap; }
+  .hint { position: fixed; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 60px); text-align: center; font-size: 13px; opacity: .85; pointer-events: none; transition: opacity 1s; }
+  .pop { position: fixed; font-weight: 700; color: #ffe082; font-size: 18px; text-shadow: 0 2px 0 #3e2723, 0 0 6px #3e2723; pointer-events: none; transform: translate(-50%, -50%); animation: up 1.2s ease-out forwards; }
+  @keyframes up { to { transform: translate(-50%, -160%); opacity: 0; } }
+  #load { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="load">🧵 On coud le plateau…</div>
+<div class="hud"><span class="pill">🧝 Lutins</span><span class="pill s" id="score">⭐ 0</span><span class="pill r">⏱ démo</span></div>
+<div class="hint" id="hint">👆 Fais glisser un bouton · ✌️ tourne et zoome le plateau</div>
+<div class="tag"><a href="./">⬅️ Version 2D</a><span>Maquette 3D</span></div>
+<script type="module" src="js/board3d.js"></script>
+</body>
+</html>
