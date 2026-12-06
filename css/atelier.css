@@ -161,3 +161,41 @@
 }
 .atl #toast { top: calc(env(safe-area-inset-top) + 112px) !important; }
 .tc.max { opacity: .55; text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* --- lisibilité : conseil, goulot, aide */
+.atl #talents { display: none; }
+#advice { flex: 0 0 auto; position: relative; overflow: hidden; margin: 0 12px 5px; padding: 6px 10px; border-radius: 12px; font-size: 12.5px; line-height: 1.3;
+  background: #fff2d6; color: #5a2a1e; border: 1.5px dashed #a93249; box-shadow: 0 3px 0 #49362688; cursor: pointer; text-align: center; }
+#advice.buy { background: #2e7d32; color: #fff; border-color: #c8e6c9; animation: advp 1s ease-in-out infinite alternate; }
+@keyframes advp { to { box-shadow: 0 0 14px #a5d6a7, 0 3px 0 #1b3a1b; } }
+#advice .ag { font-weight: 900; color: #fff59d; }
+#advice .ac { font-weight: 800; background: #0003; border-radius: 6px; padding: 0 5px; }
+#advice.save i { position: absolute; left: 0; bottom: 0; height: 4px; background: #e4b85e; }
+#advice.ch { background: #d1813f; color: #fff; border-color: #fff2d6; }
+#advice.end { background: #31594d; color: #fff; border-color: #c8e6c9; }
+.atl #letter:not(.on) { display: none; }
+.lh .ldiag { font-size: 10.5px; font-weight: 700; border-radius: 7px; padding: 1px 6px; background: #0004; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lh .ldiag.gl { background: #fff2d6; color: #a93249; }
+.lh .ldiag.santa { background: #fff2d6; color: #9a5a12; }
+.lh .ldiag.full { background: #fff2d6; color: #2f6b45; }
+.lh b { white-space: nowrap; }
+.lh .lrate { flex: 0 0 auto; }
+.bn.gl .ring { background: conic-gradient(#ff3d57 calc(var(--e, 0) * 1turn), #ff3d5755 0); }
+.bn.gl:after { content: ''; position: absolute; inset: -7px; border-radius: 50%; border: 3px dashed #ff3d57; animation: glspin 3s linear infinite; pointer-events: none; }
+@keyframes glspin { to { transform: rotate(360deg); } }
+.bn .st { background: #ff3d57 !important; color: #fff !important; border-color: #fff !important; }
+.bn.poor .upb { opacity: .6; }
+.bn.target img { filter: drop-shadow(0 0 5px #fff2d6) drop-shadow(0 2px 0 #0005); }
+.bn.target .upb { background: #6d5d52; color: #fff; opacity: 1; }
+.santaUp.gl { box-shadow: 0 0 0 3px #ff3d57; }
+.santaUp.target:not(.can) { box-shadow: 0 0 0 2px #fff2d6; }
+#helpOv { z-index: 60; justify-content: center; }
+.hcard { background: #31594d; border: 2px solid #f3d9ac; border-radius: 18px; padding: 14px; box-shadow: 0 6px 0 #10283b; position: relative; }
+.hcard:after { content: ''; position: absolute; inset: 5px; border: 1.5px dashed #fff2d6aa; border-radius: 13px; pointer-events: none; }
+.hrow { display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.35; margin: 8px 0; }
+.hrow > b { font-size: 20px; width: 26px; text-align: center; flex: 0 0 auto; }
+.hrow .hg { color: #ff3d57; }
+.hcard .go { margin: 12px 0 0; position: relative; z-index: 1; }
+
+.lh .ldiag, .lh .lrate { transform: none !important; rotate: none !important; }
+.atl #toast { font-size: 11.5px; padding: 4px 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

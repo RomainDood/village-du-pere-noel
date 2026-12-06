@@ -256,8 +256,6 @@ function sim(dt) {
   }
   if (S.gt > S.wishUntil) S.wish = null;
   while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouvelle carte au Chantier : touche le gros bouton en bas !'); }
-  if (!S.santaHint && S.wallet >= santaCost() && S.gt > 1.5) { S.santaHint = 1; toast('🦌 Le 🎅 ne passe pas assez souvent : accélère les rennes (en bas à gauche) !'); }
-  if (!S.upHint && S.gt > 12) { S.upHint = 1; toast('⬆ Touche un bouton pour l\'améliorer avec tes 🎁 (le gain s\'affiche dessus)'); }
   for (const m of [0.25, 0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.25 ? `🧵 Un quart du chemin en ${clock(S.gt)} !` : m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : économise pour finir !`); }
 }
 function collect(t, i) {
@@ -290,7 +288,7 @@ function build() {
     let body = '';
     if (l.ext) body += `<div class="ext">${l.ext.map(([g, from]) => `<span class="chip" data-g="${g}">${GE[g]} <small>de ${T[from].e}</small><i></i></span>`).join('')}</div><div class="th" data-th="ext-${l.id}"></div>`;
     l.chain.forEach((t, i) => { if (i) body += `<div class="th" data-th="${l.chain[i - 1]}"></div>`; body += nodeHTML(t); });
-    return `<div class="line ${l.fab}" data-line="${l.id}"><div class="lh"><b>${T[l.id].e} ${l.nm}</b><span class="val">🎁 ${T[l.id].val}</span><span class="lrate"></span></div><div class="lb">${body}<div class="th" data-th="${l.id}"></div><div class="pile" data-pile="${l.id}"></div></div></div>`;
+    return `<div class="line ${l.fab}" data-line="${l.id}"><div class="lh"><b>${T[l.id].e} ${l.nm}</b><span class="ldiag"></span><span class="lrate"></span></div><div class="lb">${body}<div class="th" data-th="${l.id}"></div><div class="pile" data-pile="${l.id}"></div></div></div>`;
   }).join('');
   box.querySelectorAll('.bn').forEach((b) => { b.onclick = () => tryUp(b.dataset.t); });
   S.threads = {};
@@ -312,36 +310,67 @@ function render(dt) {
     for (const t of Object.keys(S.b)) { const n = S.b[t]; if (n.lvl < S.fx.maxL) S.gains[t] = gainOf(() => { n.lvl++; }, () => { n.lvl--; }); }
     S.santaGain = S.santaLvl < SANTA_MAXL && lap > MIN_LAP + 0.01 ? gainOf(() => { S.santaLvl++; }, () => { S.santaLvl--; }) : 0;
   }
-  let bestT = null;
-  for (const [t, g] of Object.entries(S.gains || {})) if (g > 0.5 && S.wallet >= cost(S.b[t]) && (!bestT || g / cost(S.b[t]) > S.gains[bestT] / cost(S.b[bestT]))) bestT = t;
-  // goulot : pour chaque ligne qui ne tourne pas à fond, le maillon qui la freine
-  const lim = {};
+  // ---- un seul goulot par ligne, expliqué simplement
+  const diag = {}, glT = {};
+  let santaGl = false;
   for (const l of LINES) {
     const g = S.b[l.id]; if (!g) continue;
-    if (g.full || F.out[l.id] >= (gcap(l.id) * S.santas) / lap * 0.95) { lim[l.id] = 'wait'; continue; }
-    if (F.out[l.id] < F.cap[l.id] * 0.9) {
-      const miss = T[l.id].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a));
-      const src = Object.keys(S.b).find((t) => T[t].out === miss);
-      if (src && T[src].kind === 'proc' && F.out[src] < F.cap[src] * 0.9) { const s2 = Object.keys(S.b).find((t) => T[t].out === T[src].in[0]); lim[s2] = 'gl'; }
-      else if (src) lim[src] = 'gl';
-    }
+    const pick = (gcap(l.id) * S.santas) / lap;
+    let who, txt, cls;
+    if (g.full || F.out[l.id] >= pick * 0.95) { who = 'santa'; santaGl = true; txt = '📦 le 🎅 passe trop peu → 🦌'; cls = 'santa'; }
+    else if (F.out[l.id] < F.cap[l.id] * 0.9) {
+      // remonter la chaîne jusqu'au maillon qui manque de quoi produire
+      let need = T[l.id].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a)), src = Object.keys(S.b).find((t) => T[t].out === need);
+      while (src && T[src].kind === 'proc' && F.out[src] < F.cap[src] * 0.9) { const g2 = T[src].in[0], s2 = Object.keys(S.b).find((t) => T[t].out === g2); if (!s2) break; need = g2; src = s2; }
+      who = src; txt = src ? `🔻 manque ${GE[T[src].out]} → ⬆ ${T[src].e}` : `🔻 manque ${GE[need]}`; cls = 'gl';
+    } else { who = l.id; txt = `⚡ à fond → ⬆ ${T[l.id].e}`; cls = 'full'; }
+    diag[l.id] = { txt, cls }; if (who && who !== 'santa') glT[who] = true;
   }
+  // ---- conseil du lutin : le meilleur achat (gain / prix), même s'il faut économiser
+  const opts = [];
+  for (const [t, g] of Object.entries(S.gains || {})) if (g > 0.5) opts.push({ k: 'up', t, c: cost(S.b[t]), g });
+  if (S.santaGain > 0.5) opts.push({ k: 'santa', c: santaCost(), g: S.santaGain });
+  opts.sort((a, b) => b.g / b.c - a.g / a.c);
+  const rate = Math.max(1, estimate()), left = S.goal - S.wallet;
+  let best = opts[0] || null;
+  // en fin de partie, un achat qui ne se rembourse pas avant l'objectif fait perdre du temps
+  const finish = best && best.c / best.g > left / rate;
+  S.adv = best;
+  const bestT = best && best.k === 'up' && S.wallet >= best.c && !finish ? best.t : null;
+  const target = best && best.k === 'up' && !finish ? best.t : null;
+  const A = $('advice');
+  let ah, acls;
+  const nm = (o) => (o.k === 'santa' ? '🦌 les rennes' : `${T[o.t].e} ${T[o.t].nm}`);
+  if (S.pending) { ah = '🔨 Une carte t\'attend : touche le <b>Chantier</b> en bas'; acls = 'ch'; }
+  else if (!best) { ah = '🏁 Tout est au max : laisse monter jusqu\'à l\'objectif'; acls = 'end'; }
+  else if (finish) { ah = `🏁 N\'achète plus rien : il reste ${clock(left / rate)} avant l\'objectif`; acls = 'end'; }
+  else if (S.wallet >= best.c) { ah = `👉 Touche ici : améliore <b>${nm(best)}</b> <span class="ag">+${fmt(best.g)} 🎁/s</span> <span class="ac">${fmt(best.c)} 🎁</span>`; acls = 'buy'; }
+  else { const eta = (best.c - S.wallet) / rate; ah = `💰 Économise pour <b>${nm(best)}</b> (+${fmt(best.g)} 🎁/s) · encore ${Math.ceil(eta)} s <i style="width:${Math.min(100, (S.wallet / best.c) * 100)}%"></i>`; acls = 'save'; }
+  if (A.dataset.h !== ah) { A.dataset.h = ah; A.innerHTML = ah; }
+  A.className = acls;
   document.querySelectorAll('.bn').forEach((b) => {
     const t = b.dataset.t, n = S.b[t]; if (!n) return;
     const k = T[t].kind;
     const eff = k === 'gift' ? (n.full ? 1 : F.out[t] / F.cap[t]) : k === 'src' ? F.used[t] : Math.min(F.out[t] / F.cap[t], F.used[t]);
     b.style.setProperty('--e', Math.max(0.02, eff));
-    b.style.setProperty('--c', lim[t] ? '#ff5a6e' : eff > 0.85 ? '#7bd389' : eff > 0.45 ? '#ffc65c' : '#ff8a80');
+    b.style.setProperty('--c', eff > 0.85 ? '#7bd389' : eff > 0.45 ? '#ffc65c' : '#ff8a80');
     b.querySelector('.lv').textContent = n.lvl > 1 ? n.lvl : '';
     b.querySelector('.cnt').textContent = n.cnt > 1 ? '×' + n.cnt : '';
     const g = S.gains && S.gains[t], c = n.lvl < S.fx.maxL ? cost(n) : null, can = c != null && S.wallet >= c;
     const up = b.querySelector('.upb');
     up.innerHTML = c == null ? 'max' : `⬆ ${fmt(c)}🎁${g > 0.5 ? `<small>+${fmt(g)}/s</small>` : ''}`;
-    b.classList.toggle('can', can && g > 0.5); b.classList.toggle('best', t === bestT);
-    const st = lim[t] === 'wait' ? ['📦', 'attend le 🎅'] : lim[t] === 'gl' ? ['🔻', 'freine la ligne'] : k === 'src' && F.used[t] < 0.6 ? ['😴', 'produit en trop'] : k !== 'src' && F.out[t] < F.cap[t] * 0.5 ? ['⚠️' + GE[T[t].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a))], 'manque'] : null;
-    const stEl = b.querySelector('.st');
-    stEl.textContent = st ? (SMALL ? st[0] : st[0] + ' ' + st[1]) : ''; b.title = st ? st[1] : ''; b.classList.toggle('warn', !!st);
+    b.classList.toggle('can', can && g > 0.5); b.classList.toggle('best', t === bestT); b.classList.toggle('target', t === target && t !== bestT);
+    b.classList.toggle('gl', !!glT[t]); b.classList.toggle('poor', !can);
+    b.querySelector('.st').textContent = glT[t] ? (SMALL ? '🔻' : '🔻 goulot') : '';
+    b.title = glT[t] ? 'goulot : freine sa bande' : '';
   });
+  $('santaUp').classList.toggle('gl', santaGl);
+  $('santaUp').classList.toggle('target', !!best && best.k === 'santa' && !finish);
+  for (const l of LINES) {
+    const d = document.querySelector(`[data-line="${l.id}"] .ldiag`); if (!d || !diag[l.id]) continue;
+    if (d.textContent !== diag[l.id].txt) d.textContent = diag[l.id].txt;
+    d.className = 'ldiag ' + diag[l.id].cls;
+  }
   // fils : débit animé
   document.querySelectorAll('.th').forEach((th) => {
     const key = th.dataset.th;
@@ -359,7 +388,7 @@ function render(dt) {
     const pile = document.querySelector(`[data-pile="${l.id}"]`), k = Math.min(6, Math.floor(n.stock));
     if (pile && pile.dataset.k != k) { pile.dataset.k = k; pile.innerHTML = '<img src="assets/g/cadeau.svg" alt="">'.repeat(k); }
     const lr = document.querySelector(`[data-line="${l.id}"] .lrate`);
-    if (lr) lr.textContent = '≈ +' + fmt(Math.min(F.out[l.id], (gcap(l.id) * S.santas) / lap) * giftVal(l.id)) + ' 🎁/s';
+    if (lr) lr.textContent = '+' + fmt(Math.min(F.out[l.id], (gcap(l.id) * S.santas) / lap) * giftVal(l.id)) + '/s';
     const line = document.querySelector(`[data-line="${l.id}"]`); if (line) line.classList.toggle('wished', S.wish === l.id);
   }
   // route du Père Noël
@@ -374,10 +403,10 @@ function render(dt) {
   if ($('talents').dataset.h !== th) { $('talents').dataset.h = th; $('talents').innerHTML = th; }
   // HUD
   S.hist = S.hist.filter((x) => S.gt - x[0] < 4);
-  const rate = S.hist.reduce((s, x) => s + x[1], 0) / 4; if (S.gt > 4) S.peak = Math.max(S.peak, rate);
+  const hr = S.hist.reduce((s, x) => s + x[1], 0) / 4; if (S.gt > 4) S.peak = Math.max(S.peak, hr);
   $('score').innerHTML = '🎁 ' + fmt(S.wallet) + ` <small>/ ${fmt(S.goal)}</small>`;
   const gp = Math.min(1, S.wallet / S.goal); $('goalfill').style.width = gp * 100 + '%'; $('goalbar').className = gp > 0.8 ? 'near' : '';
-  $('rate').textContent = '≈ +' + fmt(rate) + ' 🎁/s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
+  $('rate').textContent = '≈ +' + fmt(hr) + ' 🎁/s' + (S.gt < S.hoUntil ? '  🎺×2' : '');
   $('wal').textContent = S.record ? '🏆 ' + clock(S.record) : '🏆 –';
   $('timer').textContent = '⏱ ' + clock(S.gt);
   $('timer').classList.toggle('late', !!S.record && S.gt > S.record);
@@ -414,6 +443,7 @@ function finish(aborted) {
   const cb = S.onEnd; clearTimeout(S.toastT); S = null; cb(res);
 }
 
+function openHelp() { if (!S || S.picking) return; S.timeScale = 0; $('helpOv').style.display = 'flex'; }
 let bound = false;
 export async function startRun(onEnd, record = 0, goal = GOAL) {
   unlock();
@@ -430,9 +460,13 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     bound = true;
     $('cbtn').addEventListener('click', openPick);
     $('santaUp').addEventListener('click', upSanta);
+    $('advice').addEventListener('click', () => { const o = S && S.adv; if (!o || S.pending) { if (S && S.pending) openPick(); return; } if (o.k === 'santa') upSanta(); else tryUp(o.t); });
+    $('help').addEventListener('click', () => openHelp());
+    $('helpOk').addEventListener('click', () => { $('helpOv').style.display = 'none'; if (S) S.timeScale = 1; });
     $('quit').addEventListener('click', () => { if (S && S.running && confirm('Abandonner la partie ?')) finish(true); });
   }
-  $('pick').style.display = 'none';
-  toast(`🎯 ${fmt(goal)} 🎁 le plus vite possible ! Touche un bouton pour l'améliorer.`);
+  $('pick').style.display = 'none'; $('helpOv').style.display = 'none';
+  if (!localStorage.getItem('village-pere-noel/atelier-help')) { localStorage.setItem('village-pere-noel/atelier-help', '1'); openHelp(); }
+  toast(`🎯 ${fmt(goal)} 🎁 le plus vite possible ! Suis le conseil vert 👉`);
   S.raf = requestAnimationFrame(frame);
 }

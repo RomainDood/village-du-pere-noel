@@ -36,9 +36,10 @@
   </section>
 
   <section id="scr-game" class="screen game atl">
-    <div class="hud"><span class="pill" id="lap">🛷</span><span class="pill wal" id="wal">🏆 –</span><span class="pill timer" id="timer">⏱ 0:00</span><span class="pill quit" id="quit">✖</span></div>
+    <div class="hud"><span class="pill" id="lap">🛷</span><span class="pill wal" id="wal">🏆 –</span><span class="pill timer" id="timer">⏱ 0:00</span><span class="pill" id="help">❓</span><span class="pill quit" id="quit">✖</span></div>
     <div id="score">🎁 0</div><div id="goalbar"><i id="goalfill"></i></div><div id="rate">&nbsp;</div>
     <div id="road"></div>
+    <div id="advice"></div>
     <div id="letter"></div>
     <div id="lines"></div>
     <div id="talents"></div>
@@ -48,6 +49,16 @@
       <div class="side"><div class="lbl">Talents</div><div class="goalTxt" id="goalTxt"></div></div>
     </div>
     <div id="toast"></div>
+    <div class="ov" id="helpOv"><div class="hcard">
+      <div class="ptitle">🧵 Comment ça marche ?</div>
+      <div class="hrow"><b>🎯</b><span>Fabrique <b>150 000 🎁</b> le plus vite possible. Les 🎁 servent aussi à acheter.</span></div>
+      <div class="hrow"><b>🧵</b><span>Chaque bande de tissu fabrique un jouet : les ressources (à gauche) vont à l'atelier (à droite), puis à la maison du 🎅.</span></div>
+      <div class="hrow"><b class="hg">🔻</b><span>Le bouton entouré de <b>rouge</b> est le <b>goulot</b> : c'est lui qui freine sa bande. L'améliorer rapporte le plus.</span></div>
+      <div class="hrow"><b>📦</b><span>Si c'est le 🎅 qui ne passe pas assez souvent, améliore les <b>rennes 🦌</b> (en bas à gauche).</span></div>
+      <div class="hrow"><b>👉</b><span>Pas sûr ? Suis le <b>conseil du lutin</b> en haut : touche-le pour acheter.</span></div>
+      <div class="hrow"><b>🔨</b><span>Le <b>Chantier</b> se remplit avec les cadeaux : il débloque de nouvelles bandes plus rentables.</span></div>
+      <div class="go" id="helpOk">Compris !</div>
+    </div></div>
     <div class="ov" id="pick"><div class="ptitle">🔨 Chantier : choisis une carte</div><div id="cards"></div><div class="psub">⏳ Le temps est ralenti</div></div>
   </section>
 
