@@ -55,10 +55,15 @@ function onEnd(res) {
   $('endTop').innerHTML = meta.times.map((t, i) => `<div class="cr ${i === me ? 'me' : ''}"><span>${['🥇', '🥈', '🥉', '4.', '5.'][i]} ${i === me ? 'cette partie' : ''}</span><b>${STRAT && meta.combo && meta.combo[t] ? meta.combo[t] + ' ' : ''}${clock(t)}</b></div>`).join('');
   $('scr-end').querySelector('.e-scroll').scrollTop = 0;
   show('scr-end');
+  // les boutons restent bloqués 2 s : on finit souvent en tapant vite, il ne faut pas relancer par erreur
+  const act = document.querySelector('#scr-end .e-actions'), again = $('endAgain');
+  act.classList.add('wait'); let n = 2; again.dataset.lbl = again.dataset.lbl || again.textContent;
+  again.textContent = '⏳ ' + n + '…';
+  clearInterval(onEnd.iv); onEnd.iv = setInterval(() => { n--; if (n > 0) again.textContent = '⏳ ' + n + '…'; else { clearInterval(onEnd.iv); act.classList.remove('wait'); again.textContent = again.dataset.lbl; } }, 1000);
 }
 $('play').onclick = play;
-$('endAgain').onclick = play;
-$('endHome').onclick = home;
+$('endAgain').onclick = () => { if (!document.querySelector('#scr-end .e-actions.wait')) play(); };
+$('endHome').onclick = () => { if (!document.querySelector('#scr-end .e-actions.wait')) home(); };
 $('snd').onclick = () => { setSound(!soundOn()); unlock(); home(); };
 $('reset').onclick = () => { if (confirm('Effacer tes temps ?')) { localStorage.removeItem(KEY); location.reload(); } };
 home();
