@@ -79,7 +79,7 @@ const fmt = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',').replace(',
 const f1 = (v) => v.toFixed(1).replace('.', ',');
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
 // Un seul objectif : atteindre GOAL 🎁 le plus vite possible. Pas de limite de temps (sécurité à 20 min).
-export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 10000000 : 150000);
+export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 25000000 : 150000);
 const MAX_TIME = 20 * 60;
 const clock = (t) => { const m = Math.max(0, Math.floor(t)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
 export { clock };
