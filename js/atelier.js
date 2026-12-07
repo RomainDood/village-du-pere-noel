@@ -79,12 +79,13 @@ const fmt = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',').replace(',
 const f1 = (v) => v.toFixed(1).replace('.', ',');
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
 // Un seul objectif : atteindre GOAL 🎁 le plus vite possible. Pas de limite de temps (sécurité à 20 min).
-export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 20000000 : 150000);
+export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 10000000 : 150000);
 const MAX_TIME = 20 * 60;
 const clock = (t) => { const m = Math.max(0, Math.floor(t)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
 export { clock };
 const CH = [6, 18, 36, 60, 95, 140, 200, 280, 380, 500, 650, 850];
-const chT = (i) => (i < CH.length ? CH[i] : CH[CH.length - 1] + 250 * (i - CH.length + 1));
+// Stratégies : au-delà des premiers paliers, chaque cadeau demande 35 % de plus (sinon production ↑ → cadeaux ↑ → production ↑, sans fin)
+const chT = (i) => (i < CH.length ? CH[i] : STRAT ? Math.round(CH[CH.length - 1] * Math.pow(1.35, i - CH.length + 1)) : CH[CH.length - 1] + 250 * (i - CH.length + 1));
 const LAP0 = 10, MIN_LAP = 3, SANTA_MAXL = Infinity;
 const CAPS = { santa: 1.6, src: 2, trans: 2, val: 1.6, toy: 2, ch: 2 };
 const GIFTS = ['woodtoy', 'plush', 'train', 'robot'];
@@ -784,7 +785,7 @@ function render(dt) {
       while (src && T[src].kind === 'proc' && F.out[src] < F.cap[src] * 0.9) { const g2 = T[src].in[0], s2 = Object.keys(S.b).find((t) => T[t].out === g2); if (!s2) break; need = g2; src = s2; }
       who = src; txt = `🔻 ${GE[need]} ${NM[need]} !`; cls = 'gl'; tip = src ? `Pas assez de ${NM[need]} ${GE[need]} : améliore ${T[src].e} ${T[src].nm}, ou tape sur la réserve ${GE[need]}` : `Il manque ${NM[need]}`;
       needG[need] = true;
-    } else { who = l.id; txt = '⚡ à fond'; cls = 'full'; tip = `${T[l.id].e} tourne à fond : améliore-le`; }
+    } else { who = l.id; txt = '⚡ à fond : monte-le'; cls = 'full'; tip = `${T[l.id].e} a toutes ses ressources et tourne à fond : c'est lui qui freine, améliore-le`; }
     diag[l.id] = { txt, cls, tip }; if (who && who !== 'santa') glT[who] = true;
   }
   // ---- conseil du lutin : le meilleur achat (gain / prix), même s'il faut économiser
@@ -831,8 +832,9 @@ function render(dt) {
     b.classList.toggle('can', can && g > 0.5); b.classList.toggle('best', t === bestT); b.classList.toggle('target', t === target && t !== bestT);
     b.classList.toggle('gl', !!glT[t]); b.classList.toggle('poor', !can);
     const og = T[t].out;
-    b.querySelector('.st').textContent = glT[t] ? (SMALL ? `⬆${GE[og] || ''}` : `⬆ trop peu de ${GE[og] || '🎁'}`) : '';
-    b.title = T[t].nm + (glT[t] ? ` : il ne fabrique pas assez de ${NM[og] || 'cadeaux'}, améliore-le` : '');
+    // atelier de jouets goulot = il a tout ce qu'il faut et tourne à fond : c'est lui qu'il faut monter
+    b.querySelector('.st').textContent = !glT[t] ? '' : k === 'gift' ? (SMALL ? '⚡⬆' : '⚡ à fond, monte-moi') : (SMALL ? `⬆${GE[og] || ''}` : `⬆ trop peu de ${GE[og]}`);
+    b.title = T[t].nm + (!glT[t] ? '' : k === 'gift' ? ' : il a toutes ses ressources et tourne à fond, améliore-le' : ` : il ne fabrique pas assez de ${NM[og]}, améliore-le`);
     if (STRAT) renderBdg(b.querySelector('.bdg'), t);
   });
   if (STRAT) {
