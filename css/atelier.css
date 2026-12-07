@@ -296,3 +296,11 @@
 .home .voies { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: none !important; border: none !important; padding: 0 !important; }
 .home .voies > div { background: #ffffff12; border: 1.5px dashed #fff2d644; border-radius: 12px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
 .home .voies small { font-size: 10.5px; line-height: 1.3; opacity: .9; }
+
+/* réserves à taper, et réserve qui manque à un atelier */
+.pool { cursor: pointer; touch-action: manipulation; }
+.pool.need { box-shadow: 0 0 0 2px #ff3d57, 0 0 10px #ff3d5788; }
+.pool.pumped { box-shadow: 0 0 0 2px #ffd54f, 0 0 12px #ffb74d; }
+.pool.tap { animation: evhit .15s ease-out; }
+.home .voies .rush { grid-column: 1 / -1; border-color: #f48fb1aa; }
+.bn .st { white-space: nowrap; }
