@@ -609,8 +609,13 @@ function renderBdg(el, t) {
   if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
   el.className = cls;
 }
+// Évolution visuelle des bâtiments : à chaque palier, le bouton change d'habit (cadre, décorations, éclat)
+const TIERS_LV = [5, 10, 15, 25];
+const TIER_N = ['Bronze', 'Argent', 'Or', 'Diamant'];
+const TIER_E = ['🥉', '🥈', '🥇', '💎'];
+const tierOf = (l) => TIERS_LV.filter((x) => l >= x).length;
 function nodeHTML(t) {
-  return `<button class="bn ${T[t].kind}" data-t="${t}" title="${T[t].nm}"><span class="ring"></span><img src="assets/b/${t}.svg" alt="${T[t].nm}"><span class="lv"></span><span class="cnt"></span><span class="upb"></span><span class="st"></span><span class="bdg"></span></button>`;
+  return `<button class="bn ${T[t].kind}" data-t="${t}" title="${T[t].nm}"><span class="ring"></span><span class="halo"></span><img src="assets/b/${t}.svg" alt="${T[t].nm}"><span class="lv"></span><span class="cnt"></span><span class="upb"></span><span class="st"></span><span class="bdg"></span><span class="orn"></span></button>`;
 }
 function cellHTML(t, c) {
   const k = T[t].kind;
@@ -770,6 +775,13 @@ function render(dt) {
     b.style.setProperty('--e', Math.max(0.02, eff));
     b.style.setProperty('--c', eff > 0.85 ? '#7bd389' : eff > 0.45 ? '#ffc65c' : '#ff8a80');
     b.querySelector('.lv').textContent = n.lvl > 1 ? n.lvl : '';
+    const tier = tierOf(n.lvl);
+    if (b.dataset.tier != tier) {
+      const up = b.dataset.tier != null && tier > +b.dataset.tier;
+      b.dataset.tier = tier; for (let i = 1; i <= 4; i++) b.classList.toggle('tier' + i, tier === i);
+      b.querySelector('.orn').innerHTML = tier ? ['', '✦', '✦ ✦', '👑', '👑'][tier] : '';
+      if (up) { b.classList.remove('evolve'); void b.offsetWidth; b.classList.add('evolve'); chime(); confetti(tier * 12); popAt(b, `${TIER_E[tier - 1]} ${T[t].nm} ${TIER_N[tier - 1]} !`, 'gold'); toast(`${TIER_E[tier - 1]} ${T[t].e} ${T[t].nm} évolue : niveau ${TIER_N[tier - 1]} !`); }
+    }
     b.querySelector('.cnt').textContent = n.cnt > 1 ? '×' + n.cnt : '';
     const g = S.gains && S.gains[t], c = n.lvl < S.fx.maxL ? cost(n) : null, can = c != null && S.wallet >= c;
     const up = b.querySelector('.upb'), uh = c == null ? 'max' : `⬆ ${fmt(c)}🎁${g > 0.5 ? `<small>+${fmt(g)}/s</small>` : ''}`;
