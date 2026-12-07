@@ -74,7 +74,7 @@ const fmt = (v) => (v >= 1e4 ? (v / 1e3).toFixed(1).replace('.', ',') + ' k' : M
 const f1 = (v) => v.toFixed(1).replace('.', ',');
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
 // Un seul objectif : atteindre GOAL 🎁 le plus vite possible. Pas de limite de temps (sécurité à 20 min).
-export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 600000 : 150000);
+export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 2000000 : 150000);
 const MAX_TIME = 20 * 60;
 const clock = (t) => { const m = Math.max(0, Math.floor(t)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
 export { clock };
@@ -139,11 +139,13 @@ function refreshTal() {
 
 // ---------- règles
 const lvlSpd = (n) => 1 + 0.6 * (n.lvl - 1);
-const cost = (n) => Math.round(T[n.t].cost * Math.pow((T[n.t].grow || 2) + 0.8, n.lvl - 1) * S.fx.costMul * TM('cost'));
+// Stratégies : prix qui montent doucement (×1,6 par niveau) pour qu'on puisse pousser une voie très loin
+const COST_GROW_STRAT = 1.6;
+const cost = (n) => Math.round(T[n.t].cost * Math.pow(STRAT ? COST_GROW_STRAT : (T[n.t].grow || 2) + 0.8, n.lvl - 1) * S.fx.costMul * TM('cost'));
 const santaSpeed = () => S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer * TM('santa') * bx('eclair');
 const LAPMIN = () => (STRAT ? 0.4 : MIN_LAP);
 const lapTime = () => Math.max(LAPMIN(), LAP0 / santaSpeed());
-const santaCost = () => Math.round(50 * Math.pow(2.5, S.santaLvl - 1) * S.fx.costMul * TM('cost'));
+const santaCost = () => Math.round(50 * Math.pow(STRAT ? 1.8 : 2.5, S.santaLvl - 1) * S.fx.costMul * TM('cost'));
 // ce que le 🎅 ramasse par passage dans une maison (ne dépend pas du nombre d'ateliers)
 const gcap = (t) => (4 + S.b[t].lvl + S.hotte + S.fx.hotte) * (S.fx.lots ? 2 : 1) * bx('noeud');
 function giftVal(t) {
