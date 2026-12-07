@@ -14,17 +14,22 @@ export const STRAT = document.body.dataset.variant === 'strat';
 export const MAX_SEWN = Infinity; // plus de limite : chaque écusson atteint est cousu, c'est le prix qui oblige à choisir
 // Chaque écusson grandit à CHAQUE niveau au-delà de son palier : pas de plafond, seul le prix freine.
 // x(e) = multiplicateur avec e = niveaux au-delà du palier.
+// « tous les jouets » = les 4 ateliers de jouets : 🪀 bois, 🧸 peluches, 🚂 trains, 🤖 robots
+const ALLT = 'tous les jouets (🪀 🧸 🚂 🤖)';
+export const TOY_IMGS = ['woodtoy', 'plush', 'train', 'robot'].map((t) => `<img class="ti" src="assets/b/${t}.svg" alt="">`).join('');
+// dans les cartes (HTML) : la liste d'emojis devient de vraies images de boutons
+const toyHTML = (s) => s.replace('(🪀 🧸 🚂 🤖)', `<span class="tis">${TOY_IMGS}</span>`);
 export const BADGES = [
   { id: 'scierie', v: '🌲 Bois', t: 'forest', lvl: 4, e: '🪚', n: 'Scierie', d: '🪵 ×2, +0,5 par niveau', x: (e) => 2 + 0.5 * e },
   { id: 'jouets', v: '🌲 Bois', t: 'woodtoy', lvl: 5, e: '🎠', n: 'Train de jouets', d: '🪀 valent ×4, +1 par niveau', x: (e) => 4 + e },
   { id: 'laine', v: '🧶 Douceur', t: 'spin', lvl: 4, e: '🧶', n: 'Laine épaisse', d: '2,5 🧣 par pelote 🧶, +0,5 par niveau', x: (e) => 2.5 + 0.5 * e },
   { id: 'ours', v: '🧶 Douceur', t: 'plush', lvl: 4, e: '🐻', n: 'Ours géant', d: '🧸 valent ×4, +1 par niveau', x: (e) => 4 + e },
   { id: 'fourneau', v: '⚙️ Mécanique', t: 'forge', lvl: 4, e: '🏭', n: 'Haut-fourneau', d: '2,5 ⚙️ par 🪨, +0,5 par niveau', x: (e) => 2.5 + 0.5 * e },
-  { id: 'lutin', v: '⚙️ Mécanique', t: 'robot', lvl: 2, e: '🦾', n: 'Robot-lutin', d: 'tous les jouets ×1,6, +0,2 par niveau', x: (e) => 1.6 + 0.2 * e },
+  { id: 'lutin', v: '⚙️ Mécanique', t: 'robot', lvl: 2, e: '🦾', n: 'Robot-lutin', d: ALLT + ' ×1,6, +0,2 par niveau', x: (e) => 1.6 + 0.2 * e },
   { id: 'noeud', v: '🎀 Express', t: 'wrap', lvl: 4, e: '🎀', n: 'Nœud express', d: 'le 🎅 ramasse ×3, +1 par niveau', x: (e) => 3 + e },
   { id: 'eclair', v: '🎀 Express', t: 'santa', lvl: 4, e: '⚡', n: 'Tournée éclair', d: 'traîneau ×1,5, +0,25 par niveau', x: (e) => 1.5 + 0.25 * e },
   // voie Rush : vite gagnée, très forte… mais elle se découd au bout de 30 s et libère sa place
-  { id: 'rush', v: '🍬 Rush', t: 'farm', lvl: 2, e: '🍬', n: 'Coup de collier', d: 'tous les jouets ×3 pendant 30 s, puis l\'écusson se découd (il revient 2 niveaux de 🐑 plus loin)', x: () => 3, temp: 1 },
+  { id: 'rush', v: '🍬 Rush', t: 'farm', lvl: 2, e: '🍬', n: 'Coup de collier', d: ALLT + ' ×3 pendant 30 s, puis l\'écusson se découd (il revient 2 niveaux de 🐑 plus loin)', x: () => 3, temp: 1 },
 ];
 const RUSH_DUR = 30;
 const bLvl = (t) => (t === 'santa' ? S.santaLvl : S.b[t] ? S.b[t].lvl : 0);
@@ -50,9 +55,9 @@ function sewBadges() {
   for (const b of BADGES) {
     if (S.sewn.has(b.id) || S.sewn.size >= slots() || bLvl(b.t) < bNeed(b)) continue;
     S.sewn.add(b.id); S.dirty = true; chime(); confetti(30);
-    if (b.temp) { S.rushUntil = S.gt + RUSH_DUR * (S.rushMul || 1); S.rushNext += 2; S.rushN++; toast(`🍬 Coup de collier : tous les jouets ×3 pendant ${RUSH_DUR * (S.rushMul || 1)} s !`); continue; }
+    if (b.temp) { S.rushUntil = S.gt + RUSH_DUR * (S.rushMul || 1); S.rushNext += 2; S.rushN++; toast(`🍬 Coup de collier : ${ALLT} ×3 pendant ${RUSH_DUR * (S.rushMul || 1)} s !`); continue; }
     const full = BADGES.filter((x) => x.v === b.v).every((x) => S.sewn.has(x.id));
-    toast(full ? `🏆 Voie ${b.v} complète : tous les jouets +30 % !` : `🏅 Écusson cousu : ${b.e} ${b.n} — ${b.d} !`);
+    toast(full ? `🏆 Voie ${b.v} complète : ${ALLT} +30 % !` : `🏅 Écusson cousu : ${b.e} ${b.n} — ${b.d} !`);
   }
 }
 // Les bonus de départ liés au placement prennent un sens « atelier »
@@ -293,7 +298,7 @@ function poolRar() {
   // légendaires
   add('l', { ic: '🍬', ti: 'Sucre d\'orge géant', de: 'Le Coup de collier dure 2× plus longtemps', k: 'rushlong' });
   add('l', { ic: '🧵', ti: 'Fil d\'or', de: 'Tous tes écussons comptent +1 niveau de force', k: 'fil' });
-  add('l', { ic: '⭐', ti: 'Étoile du berger', de: 'Tous les jouets valent ×1,5', k: 'allval' });
+  add('l', { ic: '⭐', ti: 'Étoile du berger', de: 'Chaque jouet livré vaut ×1,5 : ' + ALLT, k: 'allval' });
   return P;
 }
 function drawRar() {
@@ -381,7 +386,7 @@ function whyCard(c, g) {
   }
   if (c.k === 'palier') { const b = BADGES.find((x) => x.id === c.id); return `L'écusson ${b.e} ${b.n} (${b.d}) arrivera au niveau ${bNeed(b) - 2} de ${T[b.t].e} au lieu de ${bNeed(b)}. Intéressant seulement si tu montes ${T[b.t].e}.`; }
   if (c.k === 'rushlong') return 'Le prochain Coup de collier 🍬 (🐑 Bergerie) durera 2× plus longtemps.';
-  if (c.k === 'allval') return 'Chaque jouet livré rapporte 1,5× plus de 🎁, quel que soit l\'atelier.';
+  if (c.k === 'allval') return 'Pas seulement les jouets en bois : les 4 ateliers de jouets rapportent 1,5× plus de 🎁 par jouet livré.';
   if (c.k === 'fil') return 'Tous tes écussons cousus deviennent aussi forts que s\'ils avaient un niveau de plus.';
   if (!n) return `${T[t].e} ${T[t].nm} n'est pas encore construit : ce bonus ne servira que si tu l'achètes.`;
   const kind = T[t].kind, out = T[t].out;
@@ -435,7 +440,7 @@ function showCards(list) {
     if (rr) d.style.animationDelay = i * 0.12 + 's';
     const why = c.rar ? `<div class="cw">${whyCard(c, g)}</div>` : '';
     const peek = c.rar && cardTargets(c).length ? '<span class="cpeek">👁 Voir sur la carte</span>' : '';
-    d.innerHTML = `${rr ? `<span class="rtag">${rr.n}</span>` : ''}${icon}<div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${c.de}</div>${why}<div class="crow">${gain}${peek}</div></div>`;
+    d.innerHTML = `${rr ? `<span class="rtag">${rr.n}</span>` : ''}${icon}<div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${toyHTML(c.de)}</div>${why}<div class="crow">${gain}${peek}</div></div>`;
     d.onclick = (e) => { if (e.target.closest('.cpeek')) { e.stopPropagation(); peekCard(c); return; } choose(c); }; C.appendChild(d);
   });
 }
@@ -520,7 +525,7 @@ function tapEv() {
   ev.taps++;
   if (ev.k === 'star') {
     S.starUntil = S.gt + 8; chime(); confetti(20);
-    popAt(ev.el, '⭐ cadeaux ×2 pendant 8 s !', 'gold'); toast('⭐ Étoile attrapée : tous les cadeaux comptent double 8 s !'); endEv(); return;
+    popAt(ev.el, '⭐ cadeaux ×2 pendant 8 s !', 'gold'); toast('⭐ Étoile attrapée : tous les jouets (🪀 🧸 🚂 🤖) rapportent double 8 s !'); endEv(); return;
   }
   if (ev.k === 'gift') {
     ding(false);

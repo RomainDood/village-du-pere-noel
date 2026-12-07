@@ -357,3 +357,7 @@
 .pk2 small { opacity: .6; } .pk2 i { font-style: normal; font-size: 9.5px; font-weight: 900; text-transform: uppercase; opacity: .8; }
 .pk2.r-r { border-color: #1e88e5; } .pk2.r-e { border-color: #8e24aa; background: #f3e5f5; } .pk2.r-l { border-color: #ffb300; background: #fff3c4; }
 .dr small { white-space: nowrap; }
+
+/* liste en images des 4 ateliers de jouets */
+.tis { display: inline-flex; gap: 1px; vertical-align: middle; background: #0002; border-radius: 9px; padding: 1px 3px; }
+.tis .ti { width: 18px; height: 18px; }
