@@ -11,7 +11,7 @@ import { ding, chime, buy, unlock } from './sfx.js';
 export const ATELIER = document.body.dataset.mode === 'atelier';
 // Page « Stratégies » : écussons brodés gagnés à certains niveaux, 3 maximum par partie
 export const STRAT = document.body.dataset.variant === 'strat';
-export const MAX_SEWN = 3;
+export const MAX_SEWN = Infinity; // plus de limite : chaque écusson atteint est cousu, c'est le prix qui oblige à choisir
 // Chaque écusson grandit à CHAQUE niveau au-delà de son palier : pas de plafond, seul le prix freine.
 // x(e) = multiplicateur avec e = niveaux au-delà du palier.
 export const BADGES = [
@@ -24,7 +24,7 @@ export const BADGES = [
   { id: 'noeud', v: '🎀 Express', t: 'wrap', lvl: 4, e: '🎀', n: 'Nœud express', d: 'le 🎅 ramasse ×3, +1 par niveau', x: (e) => 3 + e },
   { id: 'eclair', v: '🎀 Express', t: 'santa', lvl: 4, e: '⚡', n: 'Tournée éclair', d: 'traîneau ×1,5, +0,25 par niveau', x: (e) => 1.5 + 0.25 * e },
   // voie Rush : vite gagnée, très forte… mais elle se découd au bout de 30 s et libère sa place
-  { id: 'rush', v: '🍬 Rush', t: 'farm', lvl: 2, e: '🍬', n: 'Coup de collier', d: 'tous les jouets ×3 pendant 30 s, puis l\'écusson se découd (re-gagnable 2 niveaux plus loin)', x: () => 3, temp: 1 },
+  { id: 'rush', v: '🍬 Rush', t: 'farm', lvl: 2, e: '🍬', n: 'Coup de collier', d: 'tous les jouets ×3 pendant 30 s, puis l\'écusson se découd (il revient 2 niveaux de 🐑 plus loin)', x: () => 3, temp: 1 },
 ];
 const RUSH_DUR = 30;
 const bLvl = (t) => (t === 'santa' ? S.santaLvl : S.b[t] ? S.b[t].lvl : 0);
@@ -46,13 +46,13 @@ function fullVoie() {
 }
 function sewBadges() {
   if (!STRAT) return;
-  if (S.sewn.has('rush') && S.gt >= S.rushUntil) { S.sewn.delete('rush'); S.dirty = true; toast(`🍬 Le Coup de collier se découd : une place d'écusson se libère !`); }
+  if (S.sewn.has('rush') && S.gt >= S.rushUntil) { S.sewn.delete('rush'); S.dirty = true; toast(`🍬 Le Coup de collier est fini : il reviendra au niveau ${S.rushNext} de 🐑`); }
   for (const b of BADGES) {
     if (S.sewn.has(b.id) || S.sewn.size >= slots() || bLvl(b.t) < bNeed(b)) continue;
     S.sewn.add(b.id); S.dirty = true; chime(); confetti(30);
-    if (b.temp) { S.rushUntil = S.gt + RUSH_DUR; S.rushNext += 2; S.rushN++; toast(`🍬 Coup de collier : tous les jouets ×3 pendant ${RUSH_DUR} s !`); continue; }
+    if (b.temp) { S.rushUntil = S.gt + RUSH_DUR * (S.rushMul || 1); S.rushNext += 2; S.rushN++; toast(`🍬 Coup de collier : tous les jouets ×3 pendant ${RUSH_DUR * (S.rushMul || 1)} s !`); continue; }
     const full = BADGES.filter((x) => x.v === b.v).every((x) => S.sewn.has(x.id));
-    toast(full ? `🏆 Voie ${b.v} complète : tous les jouets +30 % !` : `🏅 Écusson cousu : ${b.e} ${b.n} — ${b.d} ! (${S.sewn.size}/${slots()})`);
+    toast(full ? `🏆 Voie ${b.v} complète : tous les jouets +30 % !` : `🏅 Écusson cousu : ${b.e} ${b.n} — ${b.d} !`);
   }
 }
 // Les bonus de départ liés au placement prennent un sens « atelier »
@@ -74,7 +74,7 @@ const fmt = (v) => (v >= 1e4 ? (v / 1e3).toFixed(1).replace('.', ',') + ' k' : M
 const f1 = (v) => v.toFixed(1).replace('.', ',');
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
 // Un seul objectif : atteindre GOAL 🎁 le plus vite possible. Pas de limite de temps (sécurité à 20 min).
-export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 250000 : 150000);
+export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 600000 : 150000);
 const MAX_TIME = 20 * 60;
 const clock = (t) => { const m = Math.max(0, Math.floor(t)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
 export { clock };
@@ -286,7 +286,7 @@ function poolRar() {
   for (const t of BLD) add('e', { ic: t, ti: `Turbo ${T[t].e}`, de: `${T[t].nm} produit ×2${has(t) ? '' : ' (pas encore construit !)'}`, k: 'mul', t, f: 2 });
   for (const b of BADGES) if (!b.temp && !S.sewn.has(b.id) && bNeed(b) > 1) add('e', { ic: b.e, ti: `Patron ${b.n}`, de: `L'écusson ${b.e} ${b.n} (${b.v}) arrive 2 niveaux plus tôt`, k: 'palier', id: b.id, voie: b.v });
   // légendaires
-  add('l', { ic: '🏅', ti: 'Place d\'écusson', de: 'Une 4ᵉ place d\'écusson (puis 5ᵉ…)', k: 'slot' });
+  add('l', { ic: '🍬', ti: 'Sucre d\'orge géant', de: 'Le Coup de collier dure 2× plus longtemps', k: 'rushlong' });
   add('l', { ic: '🧵', ti: 'Fil d\'or', de: 'Tous tes écussons comptent +1 niveau de force', k: 'fil' });
   add('l', { ic: '⭐', ti: 'Étoile du berger', de: 'Tous les jouets valent ×1,5', k: 'allval' });
   return P;
@@ -328,7 +328,7 @@ function applyCard(c, undo) {
   if (c.k === 'val') { S.valB[c.t] = (S.valB[c.t] || 1) * (undo ? 1 / c.f : c.f); }
   if (c.k === 'allval') S.valAll *= undo ? 1 / 1.5 : 1.5;
   if (c.k === 'lvl') S.b[c.t].lvl += s;
-  if (c.k === 'slot') S.slots += s;
+  if (c.k === 'rushlong') S.rushMul = (S.rushMul || 1) * (undo ? 0.5 : 2);
   if (c.k === 'fil') S.bBonus += s;
   if (c.k === 'palier') S.palier[c.id] = (S.palier[c.id] || 0) + 2 * s;
   if (c.k === 'line') { const l = LINES.find((x) => x.id === c.line); for (const t of l.chain) { if (undo) delete S.b[t]; else if (!S.b[t]) S.b[t] = { t, lvl: 1, cnt: 1, stock: 0, dbl: 0 }; } }
@@ -357,7 +357,7 @@ function showCards(list) {
     const g = gainOf(() => applyCard(c), () => applyCard(c, true));
     const icon = T[c.ic] ? `<img src="assets/b/${c.ic}.svg" alt="" class="cimg">` : `<b>${c.ic}</b>`;
     const gain = c.k === 'cash' ? `<span class="gain up">+${fmt(c.amt)} 🎁 tout de suite</span>`
-      : ['slot', 'palier'].includes(c.k) && Math.abs(g) < 0.5 ? '<span class="gain">effet plus tard</span>'
+      : ['rushlong', 'palier'].includes(c.k) && Math.abs(g) < 0.5 ? '<span class="gain">effet plus tard</span>'
       : `<span class="gain ${g > 0.5 ? 'up' : g < -0.5 ? 'dn' : ''}">${g > 0.5 ? '≈ +' + fmt(g) : g < -0.5 ? '≈ −' + fmt(-g) : '≈ ±0'} 🎁/s</span>`;
     const rr = c.rar && RAR.find((r) => r.id === c.rar);
     const d = document.createElement('div'); d.className = 'card' + (rr ? ' rar r-' + rr.id : '');
@@ -702,7 +702,7 @@ function render(dt) {
   if (STRAT) {
     renderBdg($('santaBdg'), 'santa');
     const sw = [...S.sewn].map((id) => BADGES.find((x) => x.id === id));
-    const h = Array.from({ length: slots() }, (_, i) => sw[i] ? `<span class="sw on" title="${sw[i].n}">${sw[i].e}</span>` : '<span class="sw">○</span>').join('');
+    const h = sw.length ? sw.map((b) => `<span class="sw on" title="${b.n}">${b.e}</span>`).join('') : '<span class="sw">aucun</span>';
     if ($('sewn').dataset.h !== h) { $('sewn').dataset.h = h; $('sewn').innerHTML = '🏅 ' + h; }
   }
   $('santaUp').classList.toggle('gl', santaGl);
