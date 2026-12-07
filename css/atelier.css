@@ -322,3 +322,24 @@
 .card.r-e { border-color: #ce93d8; background: #5b2f74; box-shadow: 0 0 14px #ba68c888, 0 4px 0 #2b1338; } .card.r-e .rtag { background: #8e24aa; color: #fff; }
 .card.r-l { border-color: #ffd54f; background: linear-gradient(135deg, #8a5a12, #c8922a); box-shadow: 0 0 20px #ffd54faa, 0 4px 0 #4a2c12; } .card.r-l .rtag { background: #ffb300; color: #4a2c12; }
 .card.r-l b { animation: tw .6s ease-in-out infinite alternate; display: inline-block; }
+
+/* --- explication et aperçu des bonus */
+.card .cw { font-size: 11.5px; line-height: 1.3; margin: 4px 0 2px; padding: 4px 7px; border-radius: 8px; background: #0003; color: #fff8e7; }
+.card .crow { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.card .crow .gain { margin-top: 0; }
+.card .cpeek { font-size: 11.5px; font-weight: 800; background: #fff2d6; color: #5a2a1e; border-radius: 8px; padding: 2px 8px; border: 1.5px dashed #a93249; cursor: pointer; }
+.peekbar { display: none; }
+#pick.peek { background: transparent; pointer-events: none; justify-content: flex-start; }
+#pick.peek > :not(.peekbar) { display: none !important; }
+#pick.peek .peekbar { display: flex; flex-direction: column; gap: 4px; align-items: center; text-align: center; pointer-events: auto; cursor: pointer; margin-top: calc(env(safe-area-inset-top) + 90px);
+  background: #fff2d6; color: #5a2a1e; border: 2px dashed #a93249; border-radius: 14px; padding: 8px 12px; box-shadow: 0 4px 0 #0006; font-size: 12px; }
+.peekbar b { font-size: 15px; }
+.peekbar .pkb { background: #a93249; color: #fff; border-radius: 10px; padding: 5px 12px; font-weight: 800; font-size: 13px; }
+.pk { position: absolute; z-index: 55; transform: translate(-50%, -50%); pointer-events: none; font-weight: 900; white-space: nowrap; }
+.pk.tgt { font-size: 30px; animation: tw .5s ease-in-out infinite alternate; filter: drop-shadow(0 0 8px #ffd54f); }
+.pk.up, .pk.dn, .pk.zero { transform: translate(-50%, -150%); font-size: 13px; border-radius: 9px; padding: 1px 7px; border: 1.5px solid #fff8e7; box-shadow: 0 3px 0 #0006; }
+.pk.up { background: #2e7d32; color: #fff; } .pk.dn { background: #a93249; color: #fff; } .pk.zero { background: #6d5d52; color: #fff; }
+
+#pick.peek { justify-content: flex-end; }
+#pick.peek .peekbar { margin-top: 0; margin-bottom: calc(env(safe-area-inset-bottom) + 6px); padding: 6px 10px; font-size: 11px; }
+#pick.peek .peekbar b { font-size: 13px; }

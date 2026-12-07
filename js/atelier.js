@@ -351,6 +351,72 @@ function openPick() {
   showCards(drawCards());
   $('pick').style.display = 'flex';
 }
+// ---------- explication d'un bonus : ce qu'il touche, et pourquoi il rapporte (ou pas) maintenant
+function perToy() {
+  const F = flows(), lap = lapTime(), r = {};
+  for (const t of GIFTS) if (S.b[t]) r[t] = Math.min(F.out[t], (gcap(t) * S.santas) / lap) * giftVal(t) * (S.wish === t ? 2 : 1);
+  return r;
+}
+function cardTargets(c) {
+  if (['mul', 'cnt', 'lvl', 'val'].includes(c.k)) return [c.t];
+  if (c.k === 'palier') return [BADGES.find((b) => b.id === c.id).t];
+  if (c.k === 'rushlong') return ['farm'];
+  if (c.k === 'allval') return GIFTS.filter((t) => S.b[t]);
+  if (c.k === 'fil') return [...S.sewn].map((id) => BADGES.find((b) => b.id === id).t);
+  if (['reindeer', 'hotte', 'mrs'].includes(c.k)) return ['santa'];
+  return [];
+}
+function whyCard(c, g) {
+  const F = flows(), t = c.t, n = t && S.b[t];
+  const users = (gd) => Object.keys(S.b).filter((x) => T[x].in && T[x].in.includes(gd)).map((x) => T[x].e).join(' ');
+  if (c.k === 'cash') return `Ajoute ${fmt(c.amt)} 🎁 à ton compteur tout de suite : tu te rapproches de l'objectif et tu peux acheter plus vite.`;
+  if (['reindeer', 'hotte', 'mrs'].includes(c.k)) {
+    const what = c.k === 'reindeer' ? 'Le traîneau passe plus souvent devant les maisons.' : c.k === 'hotte' ? 'Le 🎅 emporte plus de cadeaux à chaque passage.' : 'Un 2ᵉ traîneau passe devant les maisons.';
+    return what + (g > 0.5 ? ' Utile : des cadeaux attendent dans les maisons 📦.' : ' Mais les maisons sont déjà vidées à temps : ça ne rapporte rien pour l\'instant.');
+  }
+  if (c.k === 'palier') { const b = BADGES.find((x) => x.id === c.id); return `L'écusson ${b.e} ${b.n} (${b.d}) arrivera au niveau ${bNeed(b) - 2} de ${T[b.t].e} au lieu de ${bNeed(b)}. Intéressant seulement si tu montes ${T[b.t].e}.`; }
+  if (c.k === 'rushlong') return 'Le prochain Coup de collier 🍬 (🐑 Bergerie) durera 2× plus longtemps.';
+  if (c.k === 'allval') return 'Chaque jouet livré rapporte 1,5× plus de 🎁, quel que soit l\'atelier.';
+  if (c.k === 'fil') return 'Tous tes écussons cousus deviennent aussi forts que s\'ils avaient un niveau de plus.';
+  if (!n) return `${T[t].e} ${T[t].nm} n'est pas encore construit : ce bonus ne servira que si tu l'achètes.`;
+  const kind = T[t].kind, out = T[t].out;
+  if (c.k === 'val') return `Chaque ${T[t].e} livré rapportera plus de 🎁. ` + (F.out[t] < 0.3 ? `Mais ${T[t].e} fabrique très peu pour l'instant : effet faible.` : 'Plus tu as de ' + T[t].e + ', plus c\'est fort.');
+  const act = c.k === 'mul' ? `${T[t].e} ${T[t].nm} travaillera plus vite` : c.k === 'cnt' ? `Un 2ᵉ ${T[t].e} ${T[t].nm} : sa production double` : `${T[t].e} ${T[t].nm} gagne un niveau`;
+  const role = kind === 'gift' ? `(il fabrique des ${T[t].e}, ${T[t].val} 🎁 pièce)` : `(il fabrique ${NM[out]} ${GE[out]} pour ${users(out) || 'personne'})`;
+  let why;
+  if (kind !== 'src' && F.out[t] < F.cap[t] * 0.9) { const m = T[t].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a)); why = `Mais il est à l'arrêt faute de ${NM[m]} ${GE[m]} : l'accélérer ne sert à rien tant que ${NM[m]} manque.`; }
+  else if (kind !== 'gift' && F.used[t] < 0.9) why = `Mais ses ${NM[out]} ${GE[out]} sont déjà en trop : personne ne pourra en utiliser plus.`;
+  else if (kind === 'gift' && n.full) why = 'Mais sa maison est pleine : c\'est le 🎅 qui ne passe pas assez souvent.';
+  else if (g > 0.5) why = 'C\'est utile maintenant : c\'est lui qui freine.';
+  else {
+    // pourquoi ça ne rapporte rien : on regarde les jouets qu'il nourrit
+    const lap = lapTime(), feeds = (x, d = 0) => (T[x].kind === 'gift' ? [x] : d > 2 ? [] : Object.keys(S.b).filter((y) => T[y].in && T[y].in.includes(T[x].out)).flatMap((y) => feeds(y, d + 1)));
+    const toys = [...new Set(feeds(t))];
+    const waiting = toys.filter((y) => S.b[y].full || F.out[y] >= ((gcap(y) * S.santas) / lap) * 0.95);
+    const starving = toys.map((y) => [y, T[y].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a))]).filter(([y, m]) => F.share[m] < 0.9 && m !== out);
+    if (!toys.length) why = 'Aucun atelier de jouets n\'en a besoin pour l\'instant.';
+    else if (waiting.length === toys.length) why = `Mais ${toys.map((y) => T[y].e).join(' ')} attend${toys.length > 1 ? 'ent' : ''} déjà le 🎅 : c'est lui qui freine. Prends plutôt rennes 🦌, hotte 🎒 ou Mère Noël 🤶.`;
+    else if (starving.length) { const [y, m] = starving[0]; why = `Mais ${T[y].e} manque surtout de ${NM[m]} ${GE[m]} : c'est ça qu'il faut renforcer.`; }
+    else why = 'Effet faible pour l\'instant : ce n\'est pas lui qui freine.';
+  }
+  return `${act} ${role}. ${why}`;
+}
+// aperçu sur la carte : on cache les cartes, on met en avant ce qui est touché et ce que ça change sur chaque jouet
+function peekCard(c) {
+  const before = perToy(); applyCard(c); refreshTalQuiet(); const after = perToy(); applyCard(c, true); refreshTalQuiet();
+  const tg = cardTargets(c);
+  $('pick').classList.add('peek');
+  document.querySelectorAll('.pk').forEach((e) => e.remove());
+  const tag = (el, txt, cls) => { if (!el) return; const r = el.getBoundingClientRect(), h = $('app').getBoundingClientRect(); const d = document.createElement('div'); d.className = 'pk ' + cls; d.innerHTML = txt; d.style.left = r.left - h.left + r.width / 2 + 'px'; d.style.top = r.top - h.top + r.height / 2 + 'px'; $('app').appendChild(d); };
+  for (const t of tg) tag(t === 'santa' ? $('road') : document.querySelector(`[data-cell="${t}"]`), '🎯', 'tgt');
+  for (const t of GIFTS) {
+    if (!S.b[t]) continue;
+    const d = (after[t] || 0) - (before[t] || 0);
+    tag(document.querySelector(`[data-cell="${t}"] .bn`), Math.abs(d) < 0.5 ? '±0' : (d > 0 ? '+' : '−') + fmt(Math.abs(d)) + '/s', Math.abs(d) < 0.5 ? 'zero' : d > 0 ? 'up' : 'dn');
+  }
+  $('peekBar').innerHTML = `<b>${c.ti}</b><span>🎯 = ce que le bonus touche · chiffres = ce que gagne chaque jouet</span><span class="pkb">↩️ Revenir aux cartes</span>`;
+}
+function unpeek() { $('pick').classList.remove('peek'); document.querySelectorAll('.pk').forEach((e) => e.remove()); }
 function showCards(list) {
   const C = $('cards'); C.innerHTML = '';
   list.forEach((c, i) => {
@@ -362,11 +428,14 @@ function showCards(list) {
     const rr = c.rar && RAR.find((r) => r.id === c.rar);
     const d = document.createElement('div'); d.className = 'card' + (rr ? ' rar r-' + rr.id : '');
     if (rr) d.style.animationDelay = i * 0.12 + 's';
-    d.innerHTML = `${rr ? `<span class="rtag">${rr.n}</span>` : ''}${icon}<div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${c.de}</div>${gain}</div>`;
-    d.onclick = () => choose(c); C.appendChild(d);
+    const why = c.rar ? `<div class="cw">${whyCard(c, g)}</div>` : '';
+    const peek = c.rar && cardTargets(c).length ? '<span class="cpeek">👁 Voir sur la carte</span>' : '';
+    d.innerHTML = `${rr ? `<span class="rtag">${rr.n}</span>` : ''}${icon}<div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${c.de}</div>${why}<div class="crow">${gain}${peek}</div></div>`;
+    d.onclick = (e) => { if (e.target.closest('.cpeek')) { e.stopPropagation(); peekCard(c); return; } choose(c); }; C.appendChild(d);
   });
 }
 function choose(c) {
+  unpeek();
   S.pending--; S.picking = false; S.timeScale = 1; $('pick').style.display = 'none';
   applyCard(c); refreshTal(); S.dirty = true; S.gainT = 0;
   if (c.rar) { toast(`${RAR.find((r) => r.id === c.rar).n} : ${c.ti} !`); return; }
@@ -829,6 +898,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     $('santaUp').addEventListener('click', upSanta);
     $('advice').addEventListener('click', () => { const o = S && S.adv; if (!o || S.pending) { if (S && S.pending) openPick(); return; } if (o.k === 'santa') upSanta(); else if (o.k === 'line') buyLine(o.t); else tryUp(o.t); });
     $('help').addEventListener('click', () => openHelp());
+    if ($('peekBar')) $('peekBar').addEventListener('click', unpeek);
     const hue = (e) => { if (!S || !S.running || S.picking) return; e.preventDefault(); S.heat = Math.min(1, S.heat + 0.1); S.hueT = S.gt; const h = $('hue'); h.classList.remove('tap'); void h.offsetWidth; h.classList.add('tap'); if (navigator.vibrate) navigator.vibrate(6); };
     $('hue').addEventListener('pointerdown', hue);
     $('road').addEventListener('pointerdown', hue);
