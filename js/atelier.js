@@ -17,9 +17,9 @@ export const MAX_SEWN = Infinity; // plus de limite : chaque écusson atteint es
 export const BADGES = [
   { id: 'scierie', v: '🌲 Bois', t: 'forest', lvl: 4, e: '🪚', n: 'Scierie', d: '🪵 ×2, +0,5 par niveau', x: (e) => 2 + 0.5 * e },
   { id: 'jouets', v: '🌲 Bois', t: 'woodtoy', lvl: 5, e: '🎠', n: 'Train de jouets', d: '🪀 valent ×4, +1 par niveau', x: (e) => 4 + e },
-  { id: 'laine', v: '🧶 Douceur', t: 'spin', lvl: 4, e: '🧶', n: 'Laine épaisse', d: '🧣 ×2,5, +0,5 par niveau', x: (e) => 2.5 + 0.5 * e },
+  { id: 'laine', v: '🧶 Douceur', t: 'spin', lvl: 4, e: '🧶', n: 'Laine épaisse', d: '2,5 🧣 par pelote 🧶, +0,5 par niveau', x: (e) => 2.5 + 0.5 * e },
   { id: 'ours', v: '🧶 Douceur', t: 'plush', lvl: 4, e: '🐻', n: 'Ours géant', d: '🧸 valent ×4, +1 par niveau', x: (e) => 4 + e },
-  { id: 'fourneau', v: '⚙️ Mécanique', t: 'forge', lvl: 4, e: '🏭', n: 'Haut-fourneau', d: '⚙️ ×2,5, +0,5 par niveau', x: (e) => 2.5 + 0.5 * e },
+  { id: 'fourneau', v: '⚙️ Mécanique', t: 'forge', lvl: 4, e: '🏭', n: 'Haut-fourneau', d: '2,5 ⚙️ par 🪨, +0,5 par niveau', x: (e) => 2.5 + 0.5 * e },
   { id: 'lutin', v: '⚙️ Mécanique', t: 'robot', lvl: 2, e: '🦾', n: 'Robot-lutin', d: 'tous les jouets ×1,6, +0,2 par niveau', x: (e) => 1.6 + 0.2 * e },
   { id: 'noeud', v: '🎀 Express', t: 'wrap', lvl: 4, e: '🎀', n: 'Nœud express', d: 'le 🎅 ramasse ×3, +1 par niveau', x: (e) => 3 + e },
   { id: 'eclair', v: '🎀 Express', t: 'santa', lvl: 4, e: '⚡', n: 'Tournée éclair', d: 'traîneau ×1,5, +0,25 par niveau', x: (e) => 1.5 + 0.25 * e },
@@ -138,7 +138,10 @@ function refreshTal() {
 }
 
 // ---------- règles
-const lvlSpd = (n) => 1 + 0.6 * (n.lvl - 1);
+// Stratégies : au-delà du niveau ~12, chaque niveau donne +20 % (au lieu de +0,6 fixe, devenu négligeable face au prix)
+const lvlSpd = (n) => { const lin = 1 + 0.6 * (n.lvl - 1); return STRAT ? Math.max(lin, Math.pow(1.2, n.lvl - 1)) : lin; };
+// rendement : 🧣 ou ⚙️ fabriqués par ressource consommée (les écussons de transformation ne font PAS consommer plus)
+const yieldOf = (t) => (t === 'spin' ? bx('laine') : t === 'forge' ? bx('fourneau') : 1);
 // Stratégies : prix qui montent doucement (×1,6 par niveau) pour qu'on puisse pousser une voie très loin
 const COST_GROW_STRAT = 1.6;
 const cost = (n) => Math.round(T[n.t].cost * Math.pow(STRAT ? COST_GROW_STRAT : (T[n.t].grow || 2) + 0.8, n.lvl - 1) * S.fx.costMul * TM('cost'));
@@ -167,8 +170,6 @@ function capOf(n) {
   if (S.fx.garden && line.chain.every((t) => S.b[t] && S.b[t].lvl >= 2)) m *= 1.25;
   if (STRAT) {
     if (n.t === 'forest') m *= bx('scierie');
-    if (n.t === 'spin') m *= bx('laine');
-    if (n.t === 'forge') m *= bx('fourneau');
     if (k === 'gift') m *= bx('lutin') * bx('rush');
     if (k === 'gift' && fullVoie()) m *= 1.3;
   }
@@ -180,9 +181,10 @@ function capOf(n) {
 // Débits en régime établi : les ressources partagées sont réparties au prorata de la demande
 function flows() {
   const B = Object.values(S.b), cap = {}, out = {}, share = {};
-  for (const n of B) cap[n.t] = capOf(n);
+  const work = {};
+  for (const n of B) { work[n.t] = capOf(n); cap[n.t] = work[n.t] * yieldOf(n.t); }
   const supply = (g) => B.filter((n) => T[n.t].out === g).reduce((s, n) => s + (out[n.t] || 0), 0);
-  const demand = (g) => B.filter((n) => T[n.t].in && T[n.t].in.includes(g)).reduce((s, n) => s + cap[n.t], 0);
+  const demand = (g) => B.filter((n) => T[n.t].in && T[n.t].in.includes(g)).reduce((s, n) => s + work[n.t], 0);
   for (const n of B) if (T[n.t].kind === 'src') out[n.t] = cap[n.t];
   for (const kind of ['proc', 'gift']) {
     for (const g of new Set(B.filter((n) => T[n.t].kind === kind).flatMap((n) => T[n.t].in))) { const d = demand(g); share[g] = d ? Math.min(1, supply(g) / d) : 1; }
@@ -190,7 +192,8 @@ function flows() {
   }
   const used = {};
   for (const n of B) if (T[n.t].kind === 'src' || T[n.t].kind === 'proc') { const g = T[n.t].out, d = demand(g), s = supply(g); used[n.t] = s ? Math.min(1, d / s) : 0; }
-  return { cap, out, share, used };
+  const dem = {}; for (const g of Object.keys(GE)) dem[g] = demand(g);
+  return { cap, out, share, used, dem };
 }
 function estimate() {
   const F = flows(), lap = lapTime();
@@ -787,7 +790,7 @@ function render(dt) {
     let worst = null;
     document.querySelectorAll('[data-pool]').forEach((el) => {
       const g = el.dataset.pool, prod = B.filter((t) => T[t].out === g).reduce((a, t) => a + (F.out[t] || 0), 0);
-      const need = B.filter((t) => T[t].in && T[t].in.includes(g)).reduce((a, t) => a + F.cap[t], 0);
+      const need = F.dem[g] || 0;
       const users = B.filter((t) => T[t].in && T[t].in.includes(g));
       el.classList.toggle('off', !prod && !need);
       const r = need ? prod / need : 1;
