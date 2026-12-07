@@ -209,7 +209,7 @@ function tryUp(t) {
   if (n.lvl >= S.fx.maxL) { popAt(el, 'niveau max', 'gold'); return; }
   const c = cost(n);
   if (S.wallet < c) { popAt(el, `encore ${fmt(c - S.wallet)} 🎁 à gagner`, 'no'); el && el.classList.remove('shake'); void (el && el.offsetWidth); el && el.classList.add('shake'); return; }
-  S.wallet -= c; n.lvl++; S.ups++; buy();
+  S.wallet -= c; n.lvl++; S.ups++; buy(); S.spent[t] = (S.spent[t] || 0) + c;
   const tl = TALENTS[t];
   popAt(el, `Niv. ${n.lvl} ⬆` + (tl ? ` ${tl.e} ${pct(calcTal().tal[t])}` : ''), 'ok');
   refreshTal(); S.gainT = 0;
@@ -440,6 +440,7 @@ function choose(c) {
   unpeek();
   S.pending--; S.picking = false; S.timeScale = 1; $('pick').style.display = 'none';
   applyCard(c); refreshTal(); S.dirty = true; S.gainT = 0;
+  S.picks.push({ ti: c.ti, rar: c.rar || null, ic: c.ic, at: S.gt });
   if (c.rar) { toast(`${RAR.find((r) => r.id === c.rar).n} : ${c.ti} !`); return; }
   const msg = { reindeer: `🦌 Un renne de plus : tour en ${f1(lapTime())} s`, hotte: '🎒 Hotte plus grande !', mrs: '🤶 La Mère Noël rejoint la tournée !', cnt: `${T[c.t || 'forest'].e} Production renforcée !`, line: '🧵 Nouvel atelier cousu !' };
   toast(msg[c.k]);
@@ -449,6 +450,7 @@ function choose(c) {
 function sim(dt) {
   refreshTal();
   const F = flows(); S.F = F;
+  for (const t of Object.keys(S.b)) S.made[t] = (S.made[t] || 0) + (F.out[t] || 0) * dt;
   for (const t of GIFTS) {
     const n = S.b[t]; if (!n) continue;
     const cap = gcap(t), prod = F.out[t] * dt;
@@ -564,6 +566,7 @@ function collect(t, i) {
   const star = S.gt < S.starUntil ? 2 : 1;
   const v = (giftVal(t) * q + giftVal(t) * dbl * (S.fx.rainbow ? 2 : 1)) * wish * star;
   S.score += v; S.wallet += v; S.bestWal = Math.max(S.bestWal, S.wallet); S.hist.push([S.gt, v]);
+  S.delT[t] = (S.delT[t] || 0) + q; S.valT[t] = (S.valT[t] || 0) + v;
   S.gifts += q; S.delivered.add(t); S.chProg += q * S.fx.chMul * TM('ch');
   if (S.fx.ho) { S.hoCnt += q; if (S.hoCnt >= S.hoNeed) { S.hoCnt -= S.hoNeed; S.hoNeed += 10; S.hoUntil = S.gt + 3; } }
   ding(wish > 1);
@@ -876,7 +879,11 @@ function finish(aborted) {
   const res = {
     badges: [...S.sewn].filter((id) => id !== 'rush').map((id) => BADGES.find((x) => x.id === id)).concat(S.rushN ? [{ e: '🍬', n: `Coup de collier ×${S.rushN}` }] : []),
     score: Math.floor(S.score), win: !!S.win, time: S.gt, goal: S.goal, best: Math.floor(Math.min(S.bestWal, S.goal)), aborted, gifts: S.gifts, peak: S.peak, ups: S.ups,
-    buildings: Object.values(S.b).reduce((s, n) => s + n.cnt, 0), syn: [...S.syn].map((id) => (SYNERGIES.find((c) => c.id === id) || SECRET).n),
+    buildings: Object.values(S.b).reduce((s, n) => s + n.cnt, 0),
+    detail: {
+      bld: Object.values(S.b).map((n) => ({ t: n.t, e: T[n.t].e, nm: T[n.t].nm, kind: T[n.t].kind, lvl: n.lvl, cnt: n.cnt, made: Math.round(S.made[n.t] || 0), out: T[n.t].out ? GE[T[n.t].out] + ' ' + NM[T[n.t].out] : '🎁', del: S.delT[n.t] || 0, val: Math.round(S.valT[n.t] || 0), spent: S.spent[n.t] || 0 })),
+      santa: S.santaLvl, santas: S.santas, picks: S.picks.map((x) => ({ ...x, rn: x.rar ? RAR.find((r) => r.id === x.rar).n : null })),
+    }, syn: [...S.syn].map((id) => (SYNERGIES.find((c) => c.id === id) || SECRET).n),
   };
   const cb = S.onEnd; clearTimeout(S.toastT); S = null; cb(res);
 }
@@ -890,7 +897,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     fx, onEnd, record, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, gt: 0, running: true, win: false,
     santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
-    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, sewn: new Set(), rushNext: 2, rushUntil: 0, rushN: 0, slots: 0, bBonus: 0, palier: {}, mulB: {}, valB: {}, valAll: 1, pump: {}, pumpT: {}, heat: 0, hueT: -9, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
+    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, sewn: new Set(), rushNext: 2, rushUntil: 0, rushN: 0, made: {}, delT: {}, valT: {}, picks: [], spent: {}, evWon: 0, slots: 0, bBonus: 0, palier: {}, mulB: {}, valB: {}, valAll: 1, pump: {}, pumpT: {}, heat: 0, hueT: -9, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
   };
   for (const t of ['wrap', 'forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
   refreshTalQuiet();

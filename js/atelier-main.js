@@ -33,6 +33,24 @@ function onEnd(res) {
     .map(([e, v, l]) => `<div class="st"><span>${e}</span><b>${v}</b><small>${l}</small></div>`).join('')
     + (res.badges && res.badges.length ? `<div class="st syn"><span>🏅</span><b>${res.badges.map((b) => b.e + ' ' + b.n).join(' · ')}</b><small>écussons</small></div>` : '')
     + (res.syn && res.syn.length ? `<div class="st syn"><span>✨</span><b>${res.syn.join(' · ')}</b><small>synergies</small></div>` : '');
+  const D = res.detail, ord = ['src', 'proc', 'gift'];
+  if ($('endDetail') && D) {
+    const bl = D.bld.slice().sort((a, b) => ord.indexOf(a.kind) - ord.indexOf(b.kind) || b.lvl - a.lvl);
+    const totV = bl.reduce((a, x) => a + x.val, 0) || 1;
+    let h = '<div class="blk"><div class="blk-h"><span>🏭 Tes bâtiments</span></div><div class="dt">';
+    h += '<div class="dr dh"><span>Bâtiment</span><span>Niv.</span><span>Produit</span><span>Investi</span></div>';
+    for (const x of bl) {
+      const prod = x.kind === 'gift' ? `${fmt(x.del)} ${x.e} → <b>${fmt(x.val)} 🎁</b> <small>(${Math.round(x.val / totV * 100)} %)</small>` : `${fmt(x.made)} ${x.out}`;
+      h += `<div class="dr"><span><img src="assets/b/${x.t}.svg" alt=""> ${x.nm}${x.cnt > 1 ? ' ×' + x.cnt : ''}</span><span><b>${x.lvl}</b></span><span>${prod}</span><span>${fmt(x.spent)} 🎁</span></div>`;
+    }
+    h += `<div class="dr"><span>🦌 Rennes${D.santas > 1 ? ' + 🤶' : ''}</span><span><b>${D.santa}</b></span><span></span><span></span></div></div></div>`;
+    if (D.picks.length) {
+      h += '<div class="blk"><div class="blk-h"><span>🎁 Bonus récupérés</span></div><div class="dp">';
+      h += D.picks.map((x) => `<span class="pk2 ${x.rar ? 'r-' + x.rar : ''}"><small>${clock(x.at)}</small> ${x.ti}${x.rn ? ` <i>${x.rn}</i>` : ''}</span>`).join('');
+      h += '</div></div>';
+    }
+    $('endDetail').innerHTML = h;
+  }
   const me = meta.times.indexOf(res.time);
   $('endTop').innerHTML = meta.times.map((t, i) => `<div class="cr ${i === me ? 'me' : ''}"><span>${['🥇', '🥈', '🥉', '4.', '5.'][i]} ${i === me ? 'cette partie' : ''}</span><b>${STRAT && meta.combo && meta.combo[t] ? meta.combo[t] + ' ' : ''}${clock(t)}</b></div>`).join('');
   $('scr-end').querySelector('.e-scroll').scrollTop = 0;
