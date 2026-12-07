@@ -75,11 +75,11 @@ if (ATELIER) {
 }
 
 const $ = (id) => document.getElementById(id);
-const fmt = (v) => (v >= 1e4 ? (v / 1e3).toFixed(1).replace('.', ',') + ' k' : Math.floor(v).toLocaleString('fr-FR'));
+const fmt = (v) => (v >= 1e6 ? (v / 1e6).toFixed(1).replace('.', ',').replace(',0', '') + ' M' : v >= 1e4 ? (v / 1e3).toFixed(1).replace('.', ',') + ' k' : Math.floor(v).toLocaleString('fr-FR'));
 const f1 = (v) => v.toFixed(1).replace('.', ',');
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
 // Un seul objectif : atteindre GOAL 🎁 le plus vite possible. Pas de limite de temps (sécurité à 20 min).
-export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 2000000 : 150000);
+export const GOAL = Number(new URLSearchParams(location.search).get('goal')) || (STRAT ? 20000000 : 150000);
 const MAX_TIME = 20 * 60;
 const clock = (t) => { const m = Math.max(0, Math.floor(t)); return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
 export { clock };
@@ -149,11 +149,11 @@ const lvlSpd = (n) => { const lin = 1 + 0.6 * (n.lvl - 1); return STRAT ? Math.m
 const yieldOf = (t) => (t === 'spin' ? bx('laine') : t === 'forge' ? bx('fourneau') : 1);
 // Stratégies : prix qui montent doucement (×1,6 par niveau) pour qu'on puisse pousser une voie très loin
 const COST_GROW_STRAT = 1.6;
-const cost = (n) => Math.round(T[n.t].cost * Math.pow(STRAT ? COST_GROW_STRAT : (T[n.t].grow || 2) + 0.8, n.lvl - 1) * S.fx.costMul * TM('cost'));
+const cost = (n) => Math.round(T[n.t].cost * Math.pow(STRAT ? COST_GROW_STRAT : (T[n.t].grow || 2) + 0.8, n.lvl - 1) * S.fx.costMul * TM('cost') * (S.cheap ? (S.cheap[n.t] || 1) * S.cheapAll : 1));
 const santaSpeed = () => S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer * TM('santa') * bx('eclair');
 const LAPMIN = () => (STRAT ? 0.4 : MIN_LAP);
 const lapTime = () => Math.max(LAPMIN(), LAP0 / santaSpeed());
-const santaCost = () => Math.round(50 * Math.pow(STRAT ? 1.8 : 2.5, S.santaLvl - 1) * S.fx.costMul * TM('cost'));
+const santaCost = () => Math.round(50 * Math.pow(STRAT ? 1.8 : 2.5, S.santaLvl - 1) * S.fx.costMul * TM('cost') * (S.cheapAll || 1));
 // ce que le 🎅 ramasse par passage dans une maison (ne dépend pas du nombre d'ateliers)
 const gcap = (t) => (4 + S.b[t].lvl + S.hotte + S.fx.hotte) * (S.fx.lots ? 2 : 1) * bx('noeud');
 function giftVal(t) {
@@ -277,41 +277,65 @@ export const RAR = [
   { id: 'c', n: 'Commun', w: 58 }, { id: 'r', n: 'Rare', w: 28 }, { id: 'e', n: 'Épique', w: 11 }, { id: 'l', n: 'Légendaire', w: 3 },
 ];
 const BLD = ['wrap', 'forest', 'farm', 'mine', 'spin', 'forge'], TOYS = ['woodtoy', 'plush', 'train', 'robot'];
+// Réserve de bonus : de nombreuses familles, pondérées (w), qui évoluent avec la partie.
+// Les « Coup de pouce » ne sont plus qu'une famille parmi d'autres ; les bonus de niveau grandissent avec le bâtiment.
+const VOIES = { '🌲 Bois': ['forest', 'woodtoy'], '🧶 Douceur': ['farm', 'spin', 'plush'], '⚙️ Mécanique': ['mine', 'forge', 'robot'], '🎀 Express': ['wrap'] };
 function poolRar() {
   const P = { c: [], r: [], e: [], l: [] }, has = (t) => !!S.b[t], prodSec = (sec) => Math.round(Math.max(200, estimate() * sec));
   const add = (r, c) => P[r].push({ w: 1, ...c, rar: r });
+  const built = [...BLD, ...TOYS].filter(has), nc = (t) => (has(t) ? '' : ' (pas encore construit !)');
+  const freeN = (t) => Math.min(3, 1 + Math.floor(S.b[t].lvl / 10));
+  // garde-fous : un même multiplicateur ne se cumule pas à l'infini sur la même cible
+  const mulOk = (t, lim) => (S.mulB[t] || 1) < lim, valOk = (t, lim) => (S.valB[t] || 1) < lim, cheapOk = (t) => (S.cheap[t] || 1) > 0.5;
   // communs
   if (lapTime() > LAPMIN() + 0.01) add('c', { ic: '🦌', ti: 'Renne en plus', de: 'Le traîneau va 20 % plus vite', k: 'reindeer' });
   add('c', { ic: '🎒', ti: 'Hotte plus grande', de: 'Le 🎅 ramasse 3 cadeaux de plus par maison', k: 'hotte' });
   add('c', { ic: '🎁', ti: 'Petit sac de cadeaux', de: 'Des 🎁 tout de suite', k: 'cash', amt: prodSec(8) });
-  for (const t of BLD) add('c', { ic: t, ti: `Coup de pouce ${T[t].e}`, de: `${T[t].nm} produit +30 %${has(t) ? '' : ' (pas encore construit !)'}`, k: 'mul', t, f: 1.3 });
+  for (const t of BLD) if (mulOk(t, 2)) add('c', { w: 0.35, ic: t, ti: `Coup de pouce ${T[t].e}`, de: `${T[t].nm} produit +30 %${nc(t)}`, k: 'mul', t, f: 1.3 });
+  for (const t of built) if (cheapOk(t)) add('c', { w: 0.18, ic: t, ti: `Soldes ${T[t].e}`, de: `Les améliorations de ${T[t].nm} coûtent 25 % moins cher`, k: 'cheap', t, f: 0.75 });
+  add('c', { ic: '❄️', ti: 'Flocons magiques', de: 'La jauge « Hue ! » redescend 2× moins vite', k: 'hueslow' });
+  add('c', { ic: '💌', ti: 'Lettre bavarde', de: 'Les lettres ×2 durent 10 s de plus', k: 'wishlong' });
   // rares
-  for (const t of [...BLD, ...TOYS]) if (has(t) && S.b[t].cnt < 3) add('r', { ic: t, ti: `${T[t].nm} ×${S.b[t].cnt + 1}`, de: `Un ${T[t].e} de plus`, k: 'cnt', t });
-  for (const t of [...BLD, ...TOYS]) if (has(t)) add('r', { ic: t, ti: `Niveau gratuit ${T[t].e}`, de: `${T[t].nm} +1 niveau sans payer`, k: 'lvl', t });
-  for (const t of TOYS) add('r', { ic: t, ti: `${T[t].nm} vernis`, de: `Les ${T[t].e} valent ×1,5${has(t) ? '' : ' (pas encore construit !)'}`, k: 'val', t, f: 1.5 });
+  for (const t of built) if (S.b[t].cnt < 3) add('r', { w: 0.5, ic: t, ti: `${T[t].nm} ×${S.b[t].cnt + 1}`, de: `Un ${T[t].e} de plus`, k: 'cnt', t });
+  for (const t of built) { const k = freeN(t); add('r', { w: 0.5, ic: t, ti: `${k > 1 ? k + ' niveaux gratuits' : 'Niveau gratuit'} ${T[t].e}`, de: `${T[t].nm} +${k} niveau${k > 1 ? 'x' : ''} sans payer`, k: 'lvl', t, n: k }); }
+  for (const t of TOYS) if (valOk(t, 1.5)) add('r', { w: 0.4, ic: t, ti: `${T[t].nm} vernis`, de: `Les ${T[t].e} valent ×1,5${nc(t)}`, k: 'val', t, f: 1.5 });
   add('r', { ic: '🎁', ti: 'Gros sac de cadeaux', de: 'Des 🎁 tout de suite', k: 'cash', amt: prodSec(18) });
+  add('r', { ic: '🌠', ti: 'Pluie d\'étoiles', de: 'Les étoiles filantes ⭐ font ×3 au lieu de ×2', k: 'starx' });
+  if (S.cheapAll > 0.6) add('r', { ic: '🏷️', ti: 'Grand marché', de: 'Toutes les améliorations coûtent 15 % moins cher', k: 'cheapall', f: 0.85 });
   // épiques : souvent très forts… pour UNE voie
   if (S.santas < 2) add('e', { ic: '🤶', ti: 'Mère Noël', de: 'Un 2ᵉ traîneau : maisons vidées 2× plus souvent', k: 'mrs' });
-  for (const t of TOYS) add('e', { ic: t, ti: `${T[t].nm} en or`, de: `Les ${T[t].e} valent ×2,5${has(t) ? '' : ' (pas encore construit !)'}`, k: 'val', t, f: 2.5 });
-  for (const t of BLD) add('e', { ic: t, ti: `Turbo ${T[t].e}`, de: `${T[t].nm} produit ×2${has(t) ? '' : ' (pas encore construit !)'}`, k: 'mul', t, f: 2 });
-  for (const b of BADGES) if (!b.temp && !S.sewn.has(b.id) && bNeed(b) > 1) add('e', { ic: b.e, ti: `Patron ${b.n}`, de: `L'écusson ${b.e} ${b.n} (${b.v}) arrive 2 niveaux plus tôt`, k: 'palier', id: b.id, voie: b.v });
+  for (const t of TOYS) if (valOk(t, 2.5)) add('e', { w: 0.4, ic: t, ti: `${T[t].nm} en or`, de: `Les ${T[t].e} valent ×2,5${nc(t)}`, k: 'val', t, f: 2.5 });
+  for (const t of BLD) if (mulOk(t, 2)) add('e', { w: 0.3, ic: t, ti: `Turbo ${T[t].e}`, de: `${T[t].nm} produit ×2${nc(t)}`, k: 'mul', t, f: 2 });
+  for (const b of BADGES) if (!b.temp && !S.sewn.has(b.id) && bNeed(b) > 1) add('e', { w: 0.5, ic: b.e, ti: `Patron ${b.n}`, de: `L'écusson ${b.e} ${b.n} (${b.v}) arrive 2 niveaux plus tôt`, k: 'palier', id: b.id, voie: b.v });
+  for (const [v, ts] of Object.entries(VOIES)) { const own = ts.filter(has); if (own.length) add('e', { w: 0.6, ic: v.split(' ')[0], ti: `Chaîne d'or ${v}`, de: `Toute la voie ${v} (${own.map((t) => T[t].e).join(' ')}) +2 niveaux`, k: 'chain', ts: own }); }
+  for (const t of TOYS) if (has(t) && S.b[t].cnt >= 3) add('e', { w: 0.4, ic: t, ti: `Atelier jumeau ${T[t].e}`, de: `Un ${T[t].e} de plus, même au-delà de 3`, k: 'cnt', t });
   // légendaires
   add('l', { ic: '🍬', ti: 'Sucre d\'orge géant', de: 'Le Coup de collier dure 2× plus longtemps', k: 'rushlong' });
   add('l', { ic: '🧵', ti: 'Fil d\'or', de: 'Tous tes écussons comptent +1 niveau de force', k: 'fil' });
-  add('l', { ic: '⭐', ti: 'Étoile du berger', de: 'Chaque jouet livré vaut ×1,5 : ' + ALLT, k: 'allval' });
+  if ((S.valAll || 1) < 1.5) add('l', { ic: '⭐', ti: 'Étoile du berger', de: 'Chaque jouet livré vaut ×1,5 : ' + ALLT, k: 'allval' });
+  add('l', { ic: '🌅', ti: 'Matin de Noël', de: 'Tous tes bâtiments +1 niveau', k: 'alllvl' });
+  if (S.cheapAll > 0.6) add('l', { ic: '💸', ti: 'Prix cassés', de: 'Toutes les améliorations coûtent 35 % moins cher', k: 'cheapall', f: 0.65 });
   return P;
 }
 function drawRar() {
   const P = poolRar(), out = [], seen = new Set();
   const R = rng('strat-v1/gift' + (S.drawn = (S.drawn || 0) + 1));
+  // plus la partie avance, plus les raretés hautes sortent souvent
+  const p = Math.min(1, (S.drawn - 1) / 14), W = { c: 58 - 28 * p, r: 28 + 8 * p, e: 11 + 14 * p, l: 3 + 6 * p };
+  const tot = W.c + W.r + W.e + W.l, recent = S.recent || new Set();
   for (let i = 0; i < 3; i++) {
-    let x = R() * 100, ri = 0;
-    for (; ri < RAR.length - 1; ri++) { x -= RAR[ri].w; if (x <= 0) break; }
+    let x = R() * tot, ri = 0;
+    for (; ri < RAR.length - 1; ri++) { x -= W[RAR[ri].id]; if (x <= 0) break; }
     for (let k = ri; k >= 0; k--) {
-      const L = P[RAR[k].id].filter((c) => !seen.has(c.ti)); if (!L.length) continue;
-      const c = L[Math.floor(R() * L.length)]; seen.add(c.ti); out.push(c); break;
+      let L = P[RAR[k].id].filter((c) => !seen.has(c.ti));
+      const fresh = L.filter((c) => !recent.has(c.ti)); if (fresh.length) L = fresh; // pas les mêmes qu'aux 2 derniers cadeaux
+      if (!L.length) continue;
+      let y = R() * L.reduce((a, c) => a + c.w, 0), j = 0;
+      for (; j < L.length - 1; j++) { y -= L[j].w; if (y <= 0) break; }
+      seen.add(L[j].ti); out.push(L[j]); break;
     }
   }
+  S.recentQ = [...(S.recentQ || []), out.map((c) => c.ti)].slice(-2); S.recent = new Set(S.recentQ.flat());
   return out;
 }
 function drawCards() {
@@ -337,7 +361,14 @@ function applyCard(c, undo) {
   if (c.k === 'mul') { S.mulB[c.t] = (S.mulB[c.t] || 1) * (undo ? 1 / c.f : c.f); }
   if (c.k === 'val') { S.valB[c.t] = (S.valB[c.t] || 1) * (undo ? 1 / c.f : c.f); }
   if (c.k === 'allval') S.valAll *= undo ? 1 / 1.5 : 1.5;
-  if (c.k === 'lvl') S.b[c.t].lvl += s;
+  if (c.k === 'lvl') S.b[c.t].lvl += (c.n || 1) * s;
+  if (c.k === 'cheap') { S.cheap[c.t] = (S.cheap[c.t] || 1) * (undo ? 1 / c.f : c.f); }
+  if (c.k === 'cheapall') S.cheapAll *= undo ? 1 / c.f : c.f;
+  if (c.k === 'hueslow') S.hueDecay = (S.hueDecay || 1) * (undo ? 2 : 0.5);
+  if (c.k === 'wishlong') S.wishDur = (S.wishDur || 15) + 10 * s;
+  if (c.k === 'starx') S.starMul = (S.starMul || 2) + s;
+  if (c.k === 'chain') for (const t of c.ts) if (S.b[t]) S.b[t].lvl += 2 * s;
+  if (c.k === 'alllvl') for (const n of Object.values(S.b)) n.lvl += s;
   if (c.k === 'rushlong') S.rushMul = (S.rushMul || 1) * (undo ? 0.5 : 2);
   if (c.k === 'fil') S.bBonus += s;
   if (c.k === 'palier') S.palier[c.id] = (S.palier[c.id] || 0) + 2 * s;
@@ -368,6 +399,10 @@ function perToy() {
   return r;
 }
 function cardTargets(c) {
+  if (c.k === 'cheap') return [c.t];
+  if (c.k === 'chain') return c.ts;
+  if (c.k === 'alllvl' || c.k === 'cheapall') return Object.keys(S.b);
+  if (['hueslow', 'wishlong', 'starx'].includes(c.k)) return [];
   if (['mul', 'cnt', 'lvl', 'val'].includes(c.k)) return [c.t];
   if (c.k === 'palier') return [BADGES.find((b) => b.id === c.id).t];
   if (c.k === 'rushlong') return ['farm'];
@@ -377,6 +412,13 @@ function cardTargets(c) {
   return [];
 }
 function whyCard(c, g) {
+  if (c.k === 'cheap') return `Chaque amélioration de ${T[c.t].e} ${T[c.t].nm} coûtera moins cher : idéal si c'est ta voie, inutile sinon.`;
+  if (c.k === 'cheapall') return 'Toutes tes améliorations (et les rennes) coûteront moins cher jusqu\'à la fin de la partie.';
+  if (c.k === 'hueslow') return 'Quand tu tapes sur « Hue ! », les rennes restent rapides plus longtemps. Utile si tu tapes souvent.';
+  if (c.k === 'wishlong') return 'Les lettres au Père Noël (un jouet ×2) durent 25 s au lieu de 15 s.';
+  if (c.k === 'starx') return 'Quand tu attrapes une étoile filante ⭐, tous les jouets rapportent ×3 au lieu de ×2 pendant 8 s.';
+  if (c.k === 'chain') return `Tous les bâtiments de la voie (${c.ts.map((t) => T[t].e).join(' ')}) gagnent 2 niveaux d'un coup, et rapprochent leurs écussons.`;
+  if (c.k === 'alllvl') return 'Chacun de tes bâtiments gagne 1 niveau gratuitement.';
   const F = flows(), t = c.t, n = t && S.b[t];
   const users = (gd) => Object.keys(S.b).filter((x) => T[x].in && T[x].in.includes(gd)).map((x) => T[x].e).join(' ');
   if (c.k === 'cash') return `Ajoute ${fmt(c.amt)} 🎁 à ton compteur tout de suite : tu te rapproches de l'objectif et tu peux acheter plus vite.`;
@@ -433,7 +475,7 @@ function showCards(list) {
     const g = gainOf(() => applyCard(c), () => applyCard(c, true));
     const icon = T[c.ic] ? `<img src="assets/b/${c.ic}.svg" alt="" class="cimg">` : `<b>${c.ic}</b>`;
     const gain = c.k === 'cash' ? `<span class="gain up">+${fmt(c.amt)} 🎁 tout de suite</span>`
-      : ['rushlong', 'palier'].includes(c.k) && Math.abs(g) < 0.5 ? '<span class="gain">effet plus tard</span>'
+      : ['rushlong', 'palier', 'cheap', 'cheapall', 'hueslow', 'wishlong', 'starx'].includes(c.k) && Math.abs(g) < 0.5 ? '<span class="gain">effet plus tard</span>'
       : `<span class="gain ${g > 0.5 ? 'up' : g < -0.5 ? 'dn' : ''}">${g > 0.5 ? '≈ +' + fmt(g) : g < -0.5 ? '≈ −' + fmt(-g) : '≈ ±0'} 🎁/s</span>`;
     const rr = c.rar && RAR.find((r) => r.id === c.rar);
     const d = document.createElement('div'); d.className = 'card' + (rr ? ' rar r-' + rr.id : '');
@@ -468,7 +510,7 @@ function sim(dt) {
   // le traîneau passe devant les maisons (une par atelier de jouets, réparties sur le tour)
   const houses = LINES.filter((l) => S.b[l.id]);
   // « Hue ! » : chaque tape chauffe les rennes (jusqu'à ×2), la chaleur retombe dès qu'on arrête
-  if (S.gt - S.hueT > 0.35) S.heat = Math.max(0, S.heat - dt * 0.45);
+  if (S.gt - S.hueT > 0.35) S.heat = Math.max(0, S.heat - dt * 0.45 * (S.hueDecay || 1));
   for (const g of Object.keys(S.pump)) if (S.gt - (S.pumpT[g] || 0) > 0.35) S.pump[g] = Math.max(0, S.pump[g] - dt * 0.45);
   const prev = S.phase; S.phase += (dt * (1 + S.heat)) / lapTime();
   for (let k = 0; k < S.santas; k++) {
@@ -481,7 +523,7 @@ function sim(dt) {
   // commande de la lettre au Père Noël : un jouet vaut ×2 pendant 15 s
   if (S.gt >= S.nextWish) {
     const opts = GIFTS.filter((t) => S.b[t]);
-    S.wish = opts[Math.floor(S.wrng() * opts.length)]; S.wishUntil = S.gt + 15; S.nextWish = S.gt + 22;
+    S.wish = opts[Math.floor(S.wrng() * opts.length)]; S.wishUntil = S.gt + (S.wishDur || 15); S.nextWish = S.gt + 22;
   }
   if (S.gt > S.wishUntil) S.wish = null;
   events(); sewBadges();
@@ -571,7 +613,7 @@ function collect(t, i) {
   if (q < 1) return;
   const dbl = Math.min(n.dbl, q), wish = S.wish === t ? 2 : 1;
   n.stock -= q; n.dbl -= dbl;
-  const star = S.gt < S.starUntil ? 2 : 1;
+  const star = S.gt < S.starUntil ? (S.starMul || 2) : 1;
   const v = (giftVal(t) * q + giftVal(t) * dbl * (S.fx.rainbow ? 2 : 1)) * wish * star;
   S.score += v; S.wallet += v; S.bestWal = Math.max(S.bestWal, S.wallet); S.hist.push([S.gt, v]);
   S.delT[t] = (S.delT[t] || 0) + q; S.valT[t] = (S.valT[t] || 0) + v;
@@ -917,7 +959,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     fx, onEnd, record, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, gt: 0, running: true, win: false,
     santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
-    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, sewn: new Set(), rushNext: 2, rushUntil: 0, rushN: 0, made: {}, delT: {}, valT: {}, picks: [], spent: {}, evWon: 0, slots: 0, bBonus: 0, palier: {}, mulB: {}, valB: {}, valAll: 1, pump: {}, pumpT: {}, heat: 0, hueT: -9, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
+    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, sewn: new Set(), rushNext: 2, rushUntil: 0, rushN: 0, made: {}, delT: {}, valT: {}, picks: [], spent: {}, evWon: 0, slots: 0, cheap: {}, cheapAll: 1, recent: new Set(), recentQ: [], bBonus: 0, palier: {}, mulB: {}, valB: {}, valAll: 1, pump: {}, pumpT: {}, heat: 0, hueT: -9, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
   };
   for (const t of ['wrap', 'forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
   refreshTalQuiet();
