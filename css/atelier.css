@@ -304,3 +304,21 @@
 .pool.tap { animation: evhit .15s ease-out; }
 .home .voies .rush { grid-column: 1 / -1; border-color: #f48fb1aa; }
 .bn .st { white-space: nowrap; }
+
+/* --- cadeau à ouvrir + raretés */
+#pick { justify-content: center; }
+.giftbox { display: flex; flex-direction: column; align-items: center; gap: 8px; cursor: pointer; margin: 14px 0; animation: gdrop .55s cubic-bezier(.3,1.6,.5,1); }
+.giftbox img { width: 150px; height: 150px; filter: drop-shadow(0 0 18px #ffd54f) drop-shadow(0 6px 0 #0006); animation: gwob 0.9s ease-in-out infinite; }
+.giftbox span { font-size: 16px; font-weight: 800; background: #fff2d6; color: #7a2433; border: 2px dashed #a93249; border-radius: 12px; padding: 4px 12px; }
+.giftbox.open img { animation: gopen .5s ease-in forwards; }
+@keyframes gdrop { from { transform: translateY(-260px) scale(.6); opacity: 0; } }
+@keyframes gwob { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg) scale(1.05); } }
+@keyframes gopen { 40% { transform: scale(1.35) rotate(-8deg); } 100% { transform: scale(2.2); opacity: 0; } }
+.card.rar { position: relative; animation: cflip .45s ease-out backwards; padding-top: 16px; }
+@keyframes cflip { from { transform: rotateY(90deg) scale(.8); opacity: 0; } }
+.card .rtag { position: absolute; top: -9px; left: 12px; z-index: 2; font-size: 10px; font-weight: 900; letter-spacing: .5px; text-transform: uppercase; border-radius: 8px; padding: 1px 8px; border: 1.5px solid #fff8e7; }
+.card.r-c { border-color: #cfd8dc; } .card.r-c .rtag { background: #90a4ae; color: #fff; }
+.card.r-r { border-color: #64b5f6; background: #2c4f7c; } .card.r-r .rtag { background: #1e88e5; color: #fff; }
+.card.r-e { border-color: #ce93d8; background: #5b2f74; box-shadow: 0 0 14px #ba68c888, 0 4px 0 #2b1338; } .card.r-e .rtag { background: #8e24aa; color: #fff; }
+.card.r-l { border-color: #ffd54f; background: linear-gradient(135deg, #8a5a12, #c8922a); box-shadow: 0 0 20px #ffd54faa, 0 4px 0 #4a2c12; } .card.r-l .rtag { background: #ffb300; color: #4a2c12; }
+.card.r-l b { animation: tw .6s ease-in-out infinite alternate; display: inline-block; }
