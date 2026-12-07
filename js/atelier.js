@@ -427,7 +427,7 @@ function whyCard(c, g) {
     const what = c.k === 'reindeer' ? 'Le traîneau passe plus souvent devant les maisons.' : c.k === 'hotte' ? 'Le 🎅 emporte plus de cadeaux à chaque passage.' : 'Un 2ᵉ traîneau passe devant les maisons.';
     return what + (g > 0.5 ? ' Utile : des cadeaux attendent dans les maisons 📦.' : ' Mais les maisons sont déjà vidées à temps : ça ne rapporte rien pour l\'instant.');
   }
-  if (c.k === 'palier') { const b = BADGES.find((x) => x.id === c.id); return `L'écusson ${b.e} ${b.n} (${b.d}) arrivera au niveau ${bNeed(b) - 2} de ${T[b.t].e} au lieu de ${bNeed(b)}. Intéressant seulement si tu montes ${T[b.t].e}.`; }
+  if (c.k === 'palier') { const b = BADGES.find((x) => x.id === c.id); const who = b.t === 'santa' ? '🦌 Rennes' : T[b.t].e; return `L'écusson ${b.e} ${b.n} (${b.d}) arrivera au niveau ${bNeed(b) - 2} de ${who} au lieu de ${bNeed(b)}. Intéressant seulement si tu montes ${who}.`; }
   if (c.k === 'rushlong') return 'Le prochain Coup de collier 🍬 (🐑 Bergerie) durera 2× plus longtemps.';
   if (c.k === 'allval') return 'Pas seulement les jouets en bois : les 4 ateliers de jouets rapportent 1,5× plus de 🎁 par jouet livré.';
   if (c.k === 'fil') return 'Tous tes écussons cousus deviennent aussi forts que s\'ils avaient un niveau de plus.';
