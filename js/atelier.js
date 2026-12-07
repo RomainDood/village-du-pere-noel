@@ -375,13 +375,17 @@ function applyCard(c, undo) {
   if (c.k === 'palier') S.palier[c.id] = (S.palier[c.id] || 0) + 2 * s;
   if (c.k === 'line') { const l = LINES.find((x) => x.id === c.line); for (const t of l.chain) { if (undo) delete S.b[t]; else if (!S.b[t]) S.b[t] = { t, lvl: 1, cnt: 1, stock: 0, dbl: 0 }; } }
 }
+// Stratégies : les cadeaux s'accumulent et s'ouvrent par série de 3 (ou quand on touche 🔨), pour moins couper la partie
+const BATCH = 3;
 function openPick() {
   if (!S || !S.pending || S.picking || !S.running) return;
   S.picking = true; S.timeScale = STRAT ? 0 : 0.12;
   const C = $('cards'); C.innerHTML = '';
   if (STRAT) {
     const box = $('giftBox'); box.className = 'giftbox'; box.style.display = '';
-    $('pickTitle').textContent = '🎁 Tu as gagné un cadeau !'; $('pickSub').textContent = '⏸ Le temps est arrêté';
+    if (!S.batch) { S.batch = true; S.batchN = S.pending; S.batchI = 0; }
+    S.batchI++;
+    $('pickTitle').textContent = S.batchN > 1 ? `🎁 Cadeau ${S.batchI} sur ${S.batchN}` : '🎁 Tu as gagné un cadeau !'; $('pickSub').textContent = '⏸ Le temps est arrêté';
     box.onclick = () => {
       if (box.classList.contains('open')) return;
       box.classList.add('open'); chime(); confetti(26);
@@ -490,6 +494,7 @@ function showCards(list) {
 function choose(c) {
   unpeek();
   S.pending--; S.picking = false; S.timeScale = 1; $('pick').style.display = 'none';
+  if (STRAT && S.batch && S.batchI >= S.batchN) S.batch = false;
   applyCard(c); refreshTal(); S.dirty = true; S.gainT = 0;
   S.picks.push({ ti: c.ti, rar: c.rar || null, ic: c.ic, at: S.gt });
   if (c.rar) { toast(`${RAR.find((r) => r.id === c.rar).n} : ${c.ti} !`); return; }
@@ -528,7 +533,7 @@ function sim(dt) {
   }
   if (S.gt > S.wishUntil) S.wish = null;
   events(); sewBadges();
-  while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; if (!STRAT) toast('🔨 Nouvelle carte au Chantier : touche le gros bouton en bas !'); }
+  while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; if (!STRAT) toast('🔨 Nouvelle carte au Chantier : touche le gros bouton en bas !'); else { ding(true); toast(S.pending < BATCH ? `🎁 Cadeau mis de côté (${S.pending}/${BATCH}) : ils s'ouvriront ensemble, ou touche 🔨 pour les ouvrir` : `🎁 ${BATCH} cadeaux ! On les ouvre…`); } }
   for (const m of [0.25, 0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.25 ? `🧵 Un quart du chemin en ${clock(S.gt)} !` : m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : économise pour finir !`); }
 }
 // ---------- petits événements à toucher (mêmes moments et mêmes cibles pour tout le monde)
@@ -804,7 +809,7 @@ function render(dt) {
   const A = $('advice');
   let ah, acls;
   const nm = (o) => (o.k === 'santa' ? '🦌 les rennes' : o.k === 'line' ? `l'atelier ${T[o.t].e} ${LINES.find((l) => l.id === o.t).nm}` : `${T[o.t].e} ${T[o.t].nm}`);
-  if (S.pending) { ah = '🔨 Une carte t\'attend : touche le <b>Chantier</b> en bas'; acls = 'ch'; }
+  if (S.pending && !STRAT) { ah = '🔨 Une carte t\'attend : touche le <b>Chantier</b> en bas'; acls = 'ch'; }
   else if (!best) { ah = '🏁 Tout est au max : laisse monter jusqu\'à l\'objectif'; acls = 'end'; }
   else if (finish) { ah = `🏁 N\'achète plus rien : il reste ${clock(left / rate)} avant l\'objectif`; acls = 'end'; }
   else if (S.wallet >= best.c) { ah = `👉 Touche ici : ${best.k === 'line' ? 'construis' : 'améliore'} <b>${nm(best)}</b> <span class="ag">+${fmt(best.g)} 🎁/s</span> <span class="ac">${fmt(best.c)} 🎁</span>`; acls = 'buy'; }
@@ -934,7 +939,7 @@ function frame(now) {
     if (S.gt >= MAX_TIME) { finish(false); return; }
   }
   render(raw); renderEv();
-  if (STRAT && S && S.running && S.pending && !S.picking && $('helpOv').style.display !== 'flex') openPick();
+  if (STRAT && S && S.running && S.pending && !S.picking && (S.pending >= BATCH || S.batch) && $('helpOv').style.display !== 'flex') openPick();
   S.raf = requestAnimationFrame(frame);
 }
 function finish(aborted) {
@@ -969,7 +974,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     bound = true;
     $('cbtn').addEventListener('click', openPick);
     $('santaUp').addEventListener('click', upSanta);
-    $('advice').addEventListener('click', () => { const o = S && S.adv; if (!o || S.pending) { if (S && S.pending) openPick(); return; } if (o.k === 'santa') upSanta(); else if (o.k === 'line') buyLine(o.t); else tryUp(o.t); });
+    $('advice').addEventListener('click', () => { const o = S && S.adv; const pend = S && S.pending && !STRAT; if (!o || pend) { if (pend) openPick(); return; } if (o.k === 'santa') upSanta(); else if (o.k === 'line') buyLine(o.t); else tryUp(o.t); });
     $('help').addEventListener('click', () => openHelp());
     if ($('peekBar')) $('peekBar').addEventListener('click', unpeek);
     const hue = (e) => { if (!S || !S.running || S.picking) return; e.preventDefault(); S.heat = Math.min(1, S.heat + 0.1); S.hueT = S.gt; const h = $('hue'); h.classList.remove('tap'); void h.offsetWidth; h.classList.add('tap'); if (navigator.vibrate) navigator.vibrate(6); };
