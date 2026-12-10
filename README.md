@@ -20,8 +20,9 @@ Petit jeu de Noël pour mobile (navigateur), parties de 90 secondes, pensé pour
 - Chaque atelier de jouets a un **talent** qui grandit avec ses niveaux (rendements décroissants) : 🪀 Élan (🎅 plus rapide), 🧸 Câlin (ressources), 🚂 Rails (lutins), 🤖 Engrenage (valeur des cadeaux).
 - Deux ateliers montés **ensemble** (niv. 2 chacun, puis 3…) déclenchent une **synergie** dont le nom reste caché tant qu'on ne l'a pas découverte (6 paires + 1 combinaison secrète avec les 4 ateliers). Détails : `TALENTS`, `SYNERGIES`, `SECRET` dans `js/data.js`.
 - Pendant que tu tiens un bâtiment, une bulle montre le **gain en 🎁/s** à l'endroit survolé.
-- **Double-tape** un bâtiment marqué d'une flèche ⬆ pour l'améliorer : ça coûte des 🎁 et te fait reculer sur l'objectif, mais rapporte plus ensuite.
-- **Touche une fois** un bâtiment pour voir sa fiche : rendement, ce qui le limite (🔻 goulot, 🐢 trop loin, ⚡ à fond, 😴 en trop) et quoi faire.
+- **Touche** un bâtiment pour voir sa fiche : rendement, ce qui le limite (🔻 goulot, 🐢 trop loin, ⚡ à fond, 😴 en trop) et quoi faire. Touche ailleurs sur la carte pour la fermer.
+- Dans la fiche, le gros bouton **⬆ Améliorer** (avec son prix) améliore le bâtiment ; une flèche ⬆ sur la carte signale ceux que tu peux payer. Ça coûte des 🎁 et te fait reculer sur l'objectif, mais rapporte plus ensuite. Raccourci : deux touchers rapides sur le bâtiment.
+- **Téléphone tourné** : la carte prend toute la hauteur, les scores passent à gauche, les boutons et la Réserve à droite.
 - Le **🔨 Chantier** se remplit à chaque cadeau livré et propose de nouveaux bâtiments, rangés dans la réserve en attendant que tu les poses.
 - **Après la partie**, tu gagnes des 🍪 pour acheter de nouveaux bonus à la **boutique**.
 

@@ -180,3 +180,46 @@ h2 { margin: 8px 14px 6px; font-size: 15px; }
 .game:not(.atl) .side, .game:not(.atl) .su-cost, .game:not(.atl) #gcore small, .game:not(.atl) .card .tag { font-size: 11px; }
 #info small { font-size: 11px; }
 @media (max-height: 620px) { #toast { font-size: 12px; padding: 5px 8px; } } /* petits écrans : le message mange moins la carte */
+
+/* ---------- accueil de la carte : l'écran défile (paysage, petits téléphones), Boutique et Lancer restent visibles en bas */
+#scr-prep { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+#scr-prep > * { flex-shrink: 0; }
+#scr-prep .list { flex: 1 0 auto; overflow: visible; }
+#scr-prep .row2 { position: sticky; bottom: 0; z-index: 5; background: linear-gradient(#18364f00, #18364f 30%); }
+#scr-prep .hd > span { display: flex; flex: 0 0 auto; } /* 🍪 et 🔊 côte à côte, jamais l'un sur l'autre */
+
+/* ---------- fiche d'un bâtiment : bouton « Améliorer » (seul endroit cliquable, le reste laisse passer le doigt vers la carte) */
+#info { flex-direction: column; } /* affichée en flex par js/game.js : le texte au-dessus, le bouton toujours en bas */
+#sv #links, #sv #items, #sv #sleighs, #sv #fx { pointer-events: none; } /* décor : le doigt atteint toujours le bâtiment dessous */
+#upBtn { pointer-events: auto; touch-action: manipulation; display: none; flex-shrink: 0; width: 100%; min-height: 48px; margin-top: 8px; padding: 6px 10px; border: 2px solid #c8e6c9; border-radius: 12px; background: #2e7d32; color: #fff; font: inherit; font-size: 15px; font-weight: 900; line-height: 1.15; cursor: pointer; box-shadow: 0 4px 0 #1b3a1b; }
+#upBtn * { pointer-events: none; }
+#upBtn small { display: block; font-size: 11px; font-weight: 700; }
+#upBtn.no { background: #ddd0b8; color: #5a4a3f; border-color: #b9a88e; box-shadow: none; }
+#upBtn.call { animation: suPulse 1s infinite; }
+#upBtn:active { transform: translateY(2px); box-shadow: 0 2px 0 #1b3a1b; }
+@media (max-height: 620px) { #info { padding: 8px 10px; font-size: 11.5px; line-height: 1.35; } #info .tal { font-size: 11.5px; line-height: 1.35; } #upBtn { min-height: 44px; margin-top: 6px; } }
+
+/* ---------- paysage (téléphone tourné) : la carte prend toute la hauteur, scores à gauche, boutons à droite,
+   la Réserve passe à droite de la carte (js/game.js layoutTray, viewBox 360×420 = 6/7) */
+@media (orientation: landscape) and (max-height: 500px) {
+  #app.carte { max-width: none; }
+  .carte > .screen:not(.game) { max-width: 480px; margin: 0 auto; }
+  .carte .game.on { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; column-gap: 8px; padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
+    --svh: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px); --side: calc((100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - var(--svh) * 6 / 7 - 16px) / 2 - 8px); }
+  .carte .game > .hud { grid-area: 1 / 1; flex-wrap: wrap; justify-content: center; padding: 8px 0 0; }
+  .carte .hud .quit { position: absolute; top: 8px; right: calc(env(safe-area-inset-right) + 8px); } /* ✖ en haut à droite : les pastilles tiennent sur une ligne */
+  .carte #score { grid-area: 2 / 1; margin-top: 6px; }
+  .carte #goalbar { grid-area: 3 / 1; width: 80%; }
+  .carte #rate { grid-area: 4 / 1; }
+  .carte #sv { grid-area: 1 / 2 / -1; align-self: center; width: calc(var(--svh) * 6 / 7); height: var(--svh); overflow: hidden; }
+  .carte .game > .bottom { grid-area: 1 / 3 / -1; height: auto; flex-direction: column; justify-content: center; gap: 10px; padding: 50px 0 4px; } /* 50px : sous le ✖ */
+  .carte #info, .carte #toast { left: calc(env(safe-area-inset-left) + 4px); right: auto; width: max(var(--side), 220px); top: auto; /* petits téléphones : déborde un peu sur la carte pour rester lisible */ bottom: calc(env(safe-area-inset-bottom) + 6px); }
+  .carte #info { max-height: calc(100% - 120px); pointer-events: auto; } /* hors de la carte : le texte de la fiche peut défiler, le bouton reste visible */
+  .carte #infoB { min-height: 0; overflow-y: auto; }
+  .carte #upBtn { font-size: 14px; }
+  .carte #pick { overflow-y: auto; justify-content: flex-start; padding: 10px max(14px, calc(50% - 250px)) calc(env(safe-area-inset-bottom) + 10px); }
+  .carte #pick > :first-child { margin-top: auto; }
+  .carte #pick > :last-child { margin-bottom: auto; }
+  .carte .e-actions { display: flex; gap: 8px; } /* fin : les 2 boutons côte à côte, le bilan garde de la place */
+  .carte .e-actions .go { flex: 1; margin: 0; }
+}
