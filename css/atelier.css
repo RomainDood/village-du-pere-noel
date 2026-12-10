@@ -385,3 +385,84 @@
 .bn.evolve img { animation: evolve .9s ease-out; }
 @keyframes evolve { 0% { transform: scale(1); } 30% { transform: scale(1.45) rotate(-12deg); filter: brightness(2) drop-shadow(0 0 14px #fff); } 60% { transform: scale(.9) rotate(8deg); } 100% { transform: scale(1); } }
 .e-actions.wait .go { opacity: .45; pointer-events: none; }
+
+/* ===== Responsive : petits téléphones ===== */
+/* Accueil : l'écran défile, et le bouton « C'est parti » reste toujours visible en bas */
+.home { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.home > * { flex-shrink: 0; }
+.home #play { position: sticky; bottom: calc(env(safe-area-inset-bottom) + 8px); z-index: 5; box-shadow: 0 -10px 18px #10283bcc, 0 4px 0 #49362688; }
+@media (max-height: 700px) {
+  .home .h-hero { padding: 6px 14px 2px; }
+  .home .h-santa { font-size: 42px; }
+  .home .h-goal { font-size: 17px; }
+  .home .h-goal b { font-size: 23px; }
+  .home .h-rec { margin-top: 6px; font-size: 13px; padding: 4px 10px; }
+  .home .h-rules { margin: 6px 12px; gap: 5px; font-size: 12.5px; }
+  .home .h-rules div { padding: 5px 8px; }
+}
+/* Fenêtres (aide, cadeaux) : défilent si elles sont plus hautes que l'écran */
+.atl .ov { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#helpOv { justify-content: flex-start; }
+#helpOv > :first-child { margin-top: auto; }
+#helpOv > :last-child { margin-bottom: auto; }
+#pick:not(.peek) { justify-content: flex-start; }
+#pick:not(.peek) > :first-child { margin-top: auto; }
+#pick:not(.peek) > :last-child { margin-bottom: auto; }
+@media (max-height: 620px) {
+  .hrow { font-size: 12px; margin: 5px 0; }
+  .hrow > b { font-size: 16px; width: 22px; }
+  .giftbox img { width: 110px; height: 110px; }
+  .card .cw { font-size: 10.5px; }
+}
+/* Partie : mode compact quand l'écran est bas */
+@media (max-height: 620px) {
+  .atl { --bn: 38px; }
+  .atl .hud { padding-top: 2px; }
+  .atl .hud .pill { padding: 4px 8px; font-size: 11px; }
+  .atl #score { font-size: 16px; }
+  .atl #goalbar { margin-top: 2px; margin-bottom: 0; }
+  .atl #rate { font-size: 10px; margin: 0; line-height: 1.2; }
+  #advice { height: 32px; font-size: 11px; line-height: 1.25; padding: 2px 8px; margin-bottom: 3px; }
+  #letter { height: 18px; font-size: 10.5px; }
+  #fab { padding-top: 2px; }
+  .floor { padding-top: 8px; padding-bottom: 15px; }
+  .pools { min-height: 26px; flex-basis: 26px; max-height: 44px; }
+  .atl .pool { height: 30px !important; }
+  .cell .ldiag { margin-top: 12px; font-size: 9px; }
+  .cell .ldiag.gv { margin-top: 24px; }
+  .cell .trate { font-size: 9px; min-height: 11px; }
+  .atl #road { height: 38px; margin-top: 2px; }
+  .atl #road .house { width: 30px; height: 30px; margin-left: -15px; }
+  .atl #road .house img { width: 20px; height: 20px; }
+  .atl #road .ribbon { top: 21px; }
+  .atl #road .sleigh { top: 4px; width: 42px; height: 30px; }
+  .atl .bottom { height: 70px; }
+  .atl #cbtn { transform: scale(.74); margin: -12px; }
+  .atl .side { width: 88px; }
+  .atl .santaUp, .atl .hue { min-height: 0; padding-top: 3px; padding-bottom: 3px; }
+  .atl .santaUp .su-ic, .atl .hue .hue-ic { font-size: 18px; }
+  .atl #toast { top: calc(env(safe-area-inset-top) + 100px) !important; }
+}
+@media (max-height: 520px) {
+  .atl { --bn: 32px; }
+  .atl #rate { display: none; }
+  .floor { padding-top: 6px; padding-bottom: 12px; }
+  .pools { min-height: 22px; flex-basis: 22px; }
+  .atl .pool { height: 26px !important; }
+  .pool .pt b { font-size: 10px; } .pool .pt small { font-size: 8.5px; }
+  .cell .ldiag { margin-top: 10px; }
+  .atl .bottom { height: 60px; }
+  .atl #cbtn { transform: scale(.62); margin: -17px; }
+  .atl .side .lbl { font-size: 9px; }
+  .atl .su-cost small, .atl .hue .hue-x { display: none; }
+  .atl #toast { top: calc(env(safe-area-inset-top) + 86px) !important; }
+}
+/* petits écrans : les messages passent au-dessus de la barre du bas, pour ne pas cacher le conseil */
+@media (max-height: 620px) { .atl #toast { top: auto !important; bottom: calc(env(safe-area-inset-bottom) + 74px) !important; } }
+@media (max-height: 520px) { .atl #toast { bottom: calc(env(safe-area-inset-bottom) + 62px) !important; } }
+@media (max-height: 620px) {
+  .e-actions { padding-top: 4px; padding-bottom: 6px; }
+  .e-actions .go { padding: 8px; font-size: 14px; margin-bottom: 5px; }
+  .e-actions .go.ghost { padding: 6px; font-size: 13px; }
+  .e-hero .e-santa { font-size: 34px; }
+}
