@@ -43,7 +43,7 @@ function onEnd(res) {
       const prod = x.kind === 'gift' ? `${fmt(x.del)} ${x.e} → <b>${fmt(x.val)} 🎁</b> <small>(${Math.round(x.val / totV * 100)} %)</small>` : `${fmt(x.made)} ${x.out}`;
       h += `<div class="dr"><span><img src="assets/b/${x.t}.svg" alt=""> ${x.nm}${x.cnt > 1 ? ' ×' + x.cnt : ''}</span><span><b>${x.lvl}</b></span><span>${prod}</span><span>${fmt(x.spent)} 🎁</span></div>`;
     }
-    h += `<div class="dr"><span>🦌 Rennes${D.santas > 1 ? ' + 🤶' : ''}</span><span><b>${D.santa}</b></span><span></span><span></span></div></div></div>`;
+    h += `<div class="dr"><span>🦌 Rennes${D.santas > 1 ? ' + 🤶' : ''}</span><span><b>${D.santa}</b></span><span></span><span>${fmt(D.santaSpent || 0)} 🎁</span></div></div></div>`;
     if (D.picks.length) {
       h += '<div class="blk"><div class="blk-h"><span>🎁 Bonus récupérés</span></div><div class="dp">';
       h += D.picks.map((x) => `<span class="pk2 ${x.rar ? 'r-' + x.rar : ''}"><small>${clock(x.at)}</small> ${x.ti}${x.rn ? ` <i>${x.rn}</i>` : ''}</span>`).join('');

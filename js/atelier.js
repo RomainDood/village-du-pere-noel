@@ -228,14 +228,14 @@ function upSanta() {
   if (S.santaLvl >= SANTA_MAXL || lapTime() <= LAPMIN() + 0.01) { toast('🦌 Le traîneau va déjà au maximum !'); return; }
   const c = santaCost();
   if (S.wallet < c) { toast(`🦌 Encore ${fmt(c - S.wallet)} 🎁 à gagner`); return; }
-  S.wallet -= c; S.santaLvl++; S.ups++; buy();
+  S.wallet -= c; S.santaLvl++; S.ups++; buy(); S.spent.santa = (S.spent.santa || 0) + c;
   toast(`🦌 Rennes niv. ${S.santaLvl} : un tour en ${f1(lapTime())} s`); S.gainT = 0;
 }
 function buyLine(id) {
   if (!S || !S.running || S.b[id] || !lineOk(id)) return;
   const c = LINE_COST[id], el = document.querySelector(`[data-buy="${id}"]`);
   if (S.wallet < c) { popAt(el, `encore ${fmt(c - S.wallet)} 🎁 à gagner`, 'no'); return; }
-  S.wallet -= c; S.ups++; buy(); chime();
+  S.wallet -= c; S.ups++; buy(); chime(); S.spent[id] = (S.spent[id] || 0) + c;
   applyCard({ k: 'line', line: id }); refreshTal(); S.dirty = true; S.gainT = 0;
   toast(`🧵 Nouvel atelier : ${T[id].e} ${LINES.find((l) => l.id === id).nm} !`);
 }
@@ -377,6 +377,11 @@ function applyCard(c, undo) {
 }
 // Stratégies : les cadeaux s'accumulent et s'ouvrent par série de 3 (ou quand on touche 🔨), pour moins couper la partie
 const BATCH = 3;
+// Anti-tap à l'aveugle : la boîte et les cartes ignorent les taps 600 ms après leur apparition.
+// Pour les cartes, le délai est relancé tant que l'enfant continue de taper en rafale : il faut lever le doigt pour choisir.
+const PICK_LOCK = 600;
+const lockPick = (k = 'pickLock') => { if (S) S[k] = performance.now() + PICK_LOCK; };
+const pickLocked = (k = 'pickLock') => !!S && performance.now() < S[k];
 function openPick() {
   if (!S || !S.pending || S.picking || !S.running) return;
   S.picking = true; S.timeScale = STRAT ? 0 : 0.12;
@@ -386,8 +391,9 @@ function openPick() {
     if (!S.batch) { S.batch = true; S.batchN = S.pending; S.batchI = 0; }
     S.batchI++;
     $('pickTitle').textContent = S.batchN > 1 ? `🎁 Cadeau ${S.batchI} sur ${S.batchN}` : '🎁 Tu as gagné un cadeau !'; $('pickSub').textContent = '⏸ Le temps est arrêté';
+    lockPick('boxLock');
     box.onclick = () => {
-      if (box.classList.contains('open')) return;
+      if (box.classList.contains('open') || pickLocked('boxLock')) return;
       box.classList.add('open'); chime(); confetti(26);
       setTimeout(() => { box.style.display = 'none'; $('pickTitle').textContent = '🎁 Choisis ton bonus'; showCards(drawRar()); }, 520);
     };
@@ -475,7 +481,7 @@ function peekCard(c) {
 }
 function unpeek() { $('pick').classList.remove('peek'); document.querySelectorAll('.pk').forEach((e) => e.remove()); }
 function showCards(list) {
-  const C = $('cards'); C.innerHTML = '';
+  const C = $('cards'); C.innerHTML = ''; lockPick();
   list.forEach((c, i) => {
     const g = gainOf(() => applyCard(c), () => applyCard(c, true));
     const icon = T[c.ic] ? `<img src="assets/b/${c.ic}.svg" alt="" class="cimg">` : `<b>${c.ic}</b>`;
@@ -488,7 +494,7 @@ function showCards(list) {
     const why = c.rar ? `<div class="cw">${whyCard(c, g)}</div>` : '';
     const peek = c.rar && cardTargets(c).length ? '<span class="cpeek">👁 Voir sur la carte</span>' : '';
     d.innerHTML = `${rr ? `<span class="rtag">${rr.n}</span>` : ''}${icon}<div><div class="ct">${c.ti}${c.nw ? '<span class="tag">NOUVEAU</span>' : ''}</div><div class="cd">${toyHTML(c.de)}</div>${why}<div class="crow">${gain}${peek}</div></div>`;
-    d.onclick = (e) => { if (e.target.closest('.cpeek')) { e.stopPropagation(); peekCard(c); return; } choose(c); }; C.appendChild(d);
+    d.onclick = (e) => { if (pickLocked()) return; if (e.target.closest('.cpeek')) { e.stopPropagation(); peekCard(c); return; } choose(c); }; C.appendChild(d);
   });
 }
 function choose(c) {
@@ -681,8 +687,10 @@ function build() {
     ? `<div class="pools">${f.pools.map(([g, c]) => `<div class="pool" data-pool="${g}" style="${gcol(c)}"><img class="pe" src="assets/g/${g}.svg" alt="${GE[g]}"><span class="pt"></span><span class="pb"><i></i></span></div>`).join('')}</div>`
     : `<div class="floor ${f.cls}"><span class="ttag">${f.nm}</span><div class="row">${f.ts.map(([t, c]) => cellHTML(t, c)).join('')}</div></div>`)).join('');
   const fab = $('fab');
-  fab.querySelectorAll('.bn').forEach((b) => { b.onclick = () => tryUp(b.dataset.t); });
-  fab.querySelectorAll('[data-buy]').forEach((b) => { b.onclick = () => buyLine(b.dataset.buy); });
+  // appui long (> 400 ms) = on regarde les fils, on n'achète pas au relâchement
+  const tap = (b, fn) => { b.onpointerdown = () => { b.downT = performance.now(); }; b.onclick = () => { const long = b.downT && performance.now() - b.downT > 400; b.downT = 0; if (!long) fn(); }; };
+  fab.querySelectorAll('.bn').forEach((b) => tap(b, () => tryUp(b.dataset.t)));
+  fab.querySelectorAll('[data-buy]').forEach((b) => tap(b, () => buyLine(b.dataset.buy)));
   fab.querySelectorAll('.cell, .pool').forEach((el) => {
     const key = el.dataset.cell || 'p-' + el.dataset.pool;
     if (el.dataset.pool) el.onpointerdown = (e) => {
@@ -945,13 +953,14 @@ function frame(now) {
 function finish(aborted) {
   S.running = false; $('pick').style.display = 'none'; cancelAnimationFrame(S.raf);
   if (S.ev) endEv();
+  document.querySelectorAll('.apop, .pk').forEach((e) => e.remove()); // pas de « +480 » fantôme sur l'écran de fin
   const res = {
     badges: [...S.sewn].filter((id) => id !== 'rush').map((id) => BADGES.find((x) => x.id === id)).concat(S.rushN ? [{ e: '🍬', n: `Coup de collier ×${S.rushN}` }] : []),
     score: Math.floor(S.score), win: !!S.win, time: S.gt, goal: S.goal, best: Math.floor(Math.min(S.bestWal, S.goal)), aborted, gifts: S.gifts, peak: S.peak, ups: S.ups,
     buildings: Object.values(S.b).reduce((s, n) => s + n.cnt, 0),
     detail: {
       bld: Object.values(S.b).map((n) => ({ t: n.t, e: T[n.t].e, nm: T[n.t].nm, kind: T[n.t].kind, lvl: n.lvl, cnt: n.cnt, made: Math.round(S.made[n.t] || 0), out: T[n.t].out ? GE[T[n.t].out] + ' ' + NM[T[n.t].out] : '🎁', del: S.delT[n.t] || 0, val: Math.round(S.valT[n.t] || 0), spent: S.spent[n.t] || 0 })),
-      santa: S.santaLvl, santas: S.santas, picks: S.picks.map((x) => ({ ...x, rn: x.rar ? RAR.find((r) => r.id === x.rar).n : null })),
+      santa: S.santaLvl, santas: S.santas, santaSpent: S.spent.santa || 0, picks: S.picks.map((x) => ({ ...x, rn: x.rar ? RAR.find((r) => r.id === x.rar).n : null })),
     }, syn: [...S.syn].map((id) => (SYNERGIES.find((c) => c.id === id) || SECRET).n),
   };
   const cb = S.onEnd; clearTimeout(S.toastT); S = null; cb(res);
@@ -966,7 +975,7 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     fx, onEnd, record, goal, b: {}, wallet: fx.cash, score: 0, bestWal: fx.cash, gt: 0, running: true, win: false,
     santaLvl: fx.startSanta, reindeer: 1, santas: 1, hotte: 0, phase: 0.2, chProg: 0, chIdx: 0, pending: 0, picking: false, timeScale: 1,
     syn: new Set(), tal: null, hist: [], peak: 0, ups: 0, gifts: 0, delivered: new Set(), hoCnt: 0, hoNeed: 15, hoUntil: -1, miles: new Set(),
-    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, sewn: new Set(), rushNext: 2, rushUntil: 0, rushN: 0, made: {}, delT: {}, valT: {}, picks: [], spent: {}, evWon: 0, slots: 0, cheap: {}, cheapAll: 1, recent: new Set(), recentQ: [], bBonus: 0, palier: {}, mulB: {}, valB: {}, valAll: 1, pump: {}, pumpT: {}, heat: 0, hueT: -9, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
+    wish: null, wishUntil: 0, nextWish: 14, wrng: rng('atelier-v1/wish'), erng: rng('atelier-v1/ev'), ev: null, evN: 0, nextEv: EV_FIRST, starUntil: -1, pickLock: 0, boxLock: 0, sewn: new Set(), rushNext: 2, rushUntil: 0, rushN: 0, made: {}, delT: {}, valT: {}, picks: [], spent: {}, evWon: 0, slots: 0, cheap: {}, cheapAll: 1, recent: new Set(), recentQ: [], bBonus: 0, palier: {}, mulB: {}, valB: {}, valAll: 1, pump: {}, pumpT: {}, heat: 0, hueT: -9, drawn: 0, gainT: 0, gains: {}, santaGain: 0, threads: {}, links: [], parts: [], focus: null, focusT: 0, dirty: true, last: performance.now(), toastT: 0, raf: 0,
   };
   for (const t of ['wrap', 'forest', 'woodtoy', 'farm', 'spin', 'plush']) S.b[t] = { t, lvl: 1, cnt: 1, stock: T[t].kind === 'gift' ? 5 : 0, dbl: 0 }; // quelques cadeaux prêts : premier achat tout de suite
   refreshTalQuiet();
@@ -976,7 +985,8 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     $('santaUp').addEventListener('click', upSanta);
     $('advice').addEventListener('click', () => { const o = S && S.adv; const pend = S && S.pending && !STRAT; if (!o || pend) { if (pend) openPick(); return; } if (o.k === 'santa') upSanta(); else if (o.k === 'line') buyLine(o.t); else tryUp(o.t); });
     $('help').addEventListener('click', () => openHelp());
-    if ($('peekBar')) $('peekBar').addEventListener('click', unpeek);
+    if ($('peekBar')) $('peekBar').addEventListener('click', () => { unpeek(); lockPick(); });
+    $('pick').addEventListener('pointerdown', () => { if (pickLocked()) lockPick(); }, true);
     const hue = (e) => { if (!S || !S.running || S.picking) return; e.preventDefault(); S.heat = Math.min(1, S.heat + 0.1); S.hueT = S.gt; const h = $('hue'); h.classList.remove('tap'); void h.offsetWidth; h.classList.add('tap'); if (navigator.vibrate) navigator.vibrate(6); };
     $('hue').addEventListener('pointerdown', hue);
     $('road').addEventListener('pointerdown', hue);
@@ -987,7 +997,9 @@ export async function startRun(onEnd, record = 0, goal = GOAL) {
     else window.addEventListener('resize', () => layoutLinks());
   }
   $('pick').style.display = 'none'; $('helpOv').style.display = 'none';
-  if (!localStorage.getItem('village-pere-noel/atelier-help')) { localStorage.setItem('village-pere-noel/atelier-help', '1'); openHelp(); }
+  // aide : clé à part pour Stratégies (l'Atelier garde l'ancienne clé, pour ne pas réafficher l'aide aux joueurs existants)
+  const HELP_KEY = STRAT ? 'village-pere-noel/strategie-help' : 'village-pere-noel/atelier-help';
+  if (!localStorage.getItem(HELP_KEY)) { localStorage.setItem(HELP_KEY, '1'); openHelp(); }
   toast(`🎯 ${fmt(goal)} 🎁 le plus vite possible ! Suis le conseil vert 👉`);
   S.raf = requestAnimationFrame(frame);
 }

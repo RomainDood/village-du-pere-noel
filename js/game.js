@@ -119,6 +119,7 @@ function refreshTal() {
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
 const cost = (n) => Math.round(n.T.cost * Math.pow(n.T.grow || 2, n.lvl - 1) * S.fx.costMul * TM('cost'));
 const canUp = (n) => !n.inTray && n.T.cost && n.lvl < S.fx.maxL && S.wallet >= cost(n);
+const saving = () => S.wallet > S.goal * 0.8; // près de l'objectif de la partie : on ne pousse plus à dépenser (l'achat reste possible)
 const santaSpeed = () => Math.min(S.map.routeLen / MIN_LAP, SANTA_SPEED * S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer * TM('santa'));
 const santaCost = () => Math.round(50 * Math.pow(1.9, S.santaLvl - 1) * S.fx.costMul * TM('cost'));
 const lapTime = () => S.map.routeLen / santaSpeed();
@@ -158,8 +159,9 @@ function tripDur(a, b) {
   return Math.max(0.12, d);
 }
 // Placement autorisé ?
+const ART = { forest: 'la', pasture: 'le', mountain: 'la' }; // article de chaque terrain
 function placeError(n, p) {
-  if (n.T.terrain && !S.map.patchAt(p, n.T.terrain)) return `${n.T.e} seulement sur ${TERRAINS[n.T.terrain].n === 'forêt' ? 'la' : 'le'} ${TERRAINS[n.T.terrain].n}`;
+  if (n.T.terrain && !S.map.patchAt(p, n.T.terrain)) return `${n.T.e} seulement sur ${ART[n.T.terrain] || 'le'} ${TERRAINS[n.T.terrain].n}`;
   if (S.map.distToRiver(p) < 20) return 'pas dans la rivière 🌊';
   return '';
 }
@@ -323,11 +325,11 @@ function tryUp(n) {
 }
 function upSanta() {
   if (!S || !S.running) return;
-  if (S.santaLvl >= SANTA_MAXL) { toast('🦌 Les rennes sont déjà au maximum !'); return; }
+  if (S.santaLvl >= SANTA_MAXL) { toast('🦌 Les rennes sont déjà au maximum !', 1); return; }
   const c = santaCost();
-  if (S.wallet < c) { toast(`🦌 Il manque ${fmt(c - S.wallet)} 🎁 pour accélérer le traîneau`); return; }
+  if (S.wallet < c) { toast(`🦌 Il manque ${fmt(c - S.wallet)} 🎁 pour accélérer le traîneau`, 1); return; }
   S.wallet -= c; S.santaLvl++; S.ups++; buy();
-  toast(`🦌 Rennes niv. ${S.santaLvl} : le traîneau fait le tour en ${f1(lapTime())} s`);
+  toast(`🦌 Rennes niv. ${S.santaLvl} : le traîneau fait le tour en ${f1(lapTime())} s`, 1);
 }
 function confetti(n) {
   const host = $('scr-game'), cols = ['#e4b85e', '#c62828', '#2e7d32', '#fff8e7', '#f48fb1'];
@@ -338,10 +340,19 @@ function confetti(n) {
     host.appendChild(c); setTimeout(() => c.remove(), 1800);
   }
 }
-function toast(m) {
-  if (S && S.infoN) return;
-  const t = $('toast'); t.textContent = m; t.style.opacity = 1;
-  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 3200);
+// messages en file : un à la fois, en attente tant qu'une fiche est ouverte (now = réponse à un geste : passe devant)
+function toast(m, now) {
+  if (!S) return;
+  const q = S.toastQ;
+  if (!now && (q.includes(m) || S.toastOn === m)) return; // pas de doublon
+  if (now) { if (q.includes(m)) q.splice(q.indexOf(m), 1); q.unshift(m); if (S.toastOn) { clearTimeout(S.toastT); S.toastOn = null; } }
+  else { q.push(m); if (q.length > 3) q.shift(); } // file courte : le plus ancien saute
+  nextToast();
+}
+function nextToast() {
+  if (!S || S.infoN || S.toastOn || !S.toastQ.length) return;
+  const t = $('toast'), m = S.toastQ.shift(); t.textContent = m; t.style.opacity = 1; S.toastOn = m; S.toastAt = performance.now();
+  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; S.toastT = setTimeout(() => { if (S) { S.toastOn = null; nextToast(); } }, 450); }, 3200);
 }
 
 // ---------- diagnostic des goulots
@@ -375,8 +386,13 @@ function diag(n, L, depth = 0, path = []) {
   if (n.wk > 0.75) return { path, root: n, why: `⚡ ${n.T.e} tourne à fond`, fix: upTxt(n), kind: 'self' };
   return { path, root: null, why: 'tout va bien 👍', fix: '' };
 }
-function showInfo(n) { if (!S || !S.nodes.includes(n) || n.inTray) return; $('toast').style.opacity = 0; S.infoN = n; S.infoUntil = performance.now() + 6000; renderInfo(); }
-function hideInfo() { if (!S) return; S.infoN = null; S.hl = null; $('info').style.display = 'none'; }
+function showInfo(n) {
+  if (!S || !S.nodes.includes(n) || n.inTray) return;
+  // la fiche cache le message en cours : on le remet en tête de file s'il vient d'arriver
+  if (S.toastOn) { clearTimeout(S.toastT); if (performance.now() - S.toastAt < 1500) S.toastQ.unshift(S.toastOn); S.toastOn = null; }
+  $('toast').style.opacity = 0; S.infoN = n; S.infoUntil = performance.now() + 6000; renderInfo();
+}
+function hideInfo() { if (!S) return; const was = S.infoN; S.infoN = null; S.hl = null; $('info').style.display = 'none'; if (was) setTimeout(nextToast, 250); }
 function renderInfo() {
   const n = S.infoN;
   if (!n || performance.now() > S.infoUntil || !S.nodes.includes(n)) { if (n) hideInfo(); return; }
@@ -487,11 +503,11 @@ function openPick() {
 }
 function choose(c) {
   S.pending--; S.picking = false; S.timeScale = 1; $('pick').style.display = 'none';
-  if (c.k === 'build') { c.add.forEach((t) => add(t, 0, 0, true)); toast(T[c.add[0]].terrain ? `📦 Dans ta réserve : ${T[c.add[0]].e} se pose seulement sur son terrain (il s'illumine)` : '📦 Dans ta réserve : glisse-les sur la carte quand tu es prêt'); }
-  if (c.k === 'trans') { S.tier++; toast(TIERS[S.tier].e + ' ' + TIERS[S.tier].n + ' pour tous les lutins !'); }
-  if (c.k === 'reindeer') { S.reindeer *= 1.2; toast(`🦌 Un renne de plus : un tour en ${f1(lapTime())} s`); }
-  if (c.k === 'hotte') { S.hotte += 3; toast('🎒 Hotte plus grande : +3 cadeaux par maison à chaque passage'); }
-  if (c.k === 'mrs') { S.santas.push({ s: S.santas[0].s + S.map.routeLen / 2, who: 'mrs', face: 1 }); toast('🤶 La Mère Noël rejoint la tournée !'); }
+  if (c.k === 'build') { c.add.forEach((t) => add(t, 0, 0, true)); toast(T[c.add[0]].terrain ? `📦 Dans ta réserve : ${T[c.add[0]].e} se pose seulement sur son terrain (il s'illumine)` : '📦 Dans ta réserve : glisse-les sur la carte quand tu es prêt', 1); }
+  if (c.k === 'trans') { S.tier++; toast(TIERS[S.tier].e + ' ' + TIERS[S.tier].n + ' pour tous les lutins !', 1); }
+  if (c.k === 'reindeer') { S.reindeer *= 1.2; toast(`🦌 Un renne de plus : un tour en ${f1(lapTime())} s`, 1); }
+  if (c.k === 'hotte') { S.hotte += 3; toast('🎒 Hotte plus grande : +3 cadeaux par maison à chaque passage', 1); }
+  if (c.k === 'mrs') { S.santas.push({ s: S.santas[0].s + S.map.routeLen / 2, who: 'mrs', face: 1 }); toast('🤶 La Mère Noël rejoint la tournée !', 1); }
 }
 
 // ---------- simulation
@@ -611,8 +627,8 @@ function sim(dt) {
   for (const n of L) n.gs = ema(n.gs, flag.has(n) ? 1 : 0, dt);
   if (!S.glHint && S.gt > 14 && L.some((n) => n.gs > 0.6)) { S.glHint = 1; toast('🔻 Un GOULOT freine ta chaîne : touche-le une fois pour savoir quoi faire'); }
   while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouveau bâtiment dispo : touche le Chantier en bas !'); }
-  if (!S.upHint && (S.santaLvl >= 3 || S.gt > 20) && L.some(canUp)) { S.upHint = 1; toast('⬆ Double-tape un bouton avec la flèche verte pour l’améliorer avec tes 🎁'); }
-  if (!S.santaHint && S.wallet >= santaCost() && S.gt > 1.5) { S.santaHint = 1; toast('🦌 Le 🎅 ne passe pas assez souvent : accélère les rennes (bouton vert en bas à gauche) !'); }
+  if (!S.upHint && !saving() && (S.santaLvl >= 3 || S.gt > 20) && L.some(canUp)) { S.upHint = 1; toast('⬆ Double-tape un bouton avec la flèche verte pour l’améliorer avec tes 🎁'); }
+  if (!S.santaHint && !saving() && S.wallet >= santaCost() && S.gt > 1.5) { S.santaHint = 1; toast('🦌 Le 🎅 ne passe pas assez souvent : accélère les rennes (bouton vert en bas à gauche) !'); }
   // étapes de l'objectif : fête à 50 % et 80 %
   for (const m of [0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : c'est le moment d'économiser !`); }
 }
@@ -776,7 +792,7 @@ function render() {
   }
   Fx.innerHTML = h;
   let slot = 0;
-  const C = 2 * Math.PI * 26;
+  const C = 2 * Math.PI * 26, save = saving();
   for (const n of S.nodes) {
     if (n.inTray && n !== S.drag) { n.x = 28 + slot * 48; n.y = TRAYY; slot++; }
     const map = !n.inTray;
@@ -798,8 +814,7 @@ function render() {
     n.halo.setAttribute('stroke', inHl ? '#ff5252' : '#ffe082');
     n.glr.style.display = map && (n.gs > 0.6 || (hl && hl.root === n)) ? '' : 'none';
     n.lv.style.display = n.lvl > 1 ? '' : 'none'; n.lvt.textContent = n.lvl;
-    const cu = canUp(n);
-    n.up.style.display = cu ? '' : 'none';
+    n.up.style.display = canUp(n) && !save ? '' : 'none';
     n.upc.style.display = 'none'; // le prix est dans la fiche (toucher le bâtiment)
     // pile de cadeaux qui attendent le Père Noël
     if (isGift(n)) {
@@ -813,7 +828,7 @@ function render() {
       if (showLab) { n.lab.textContent = lab; n.lab.setAttribute('fill', LCOL[st] || '#7a2433'); n.labr.setAttribute('stroke', LCOL[st] || '#a93249'); n.labr.setAttribute('width', lab.length * 5.8 + 14); n.labr.setAttribute('x', -(lab.length * 5.8 + 14) / 2); }
       const pr = isDeco(n) ? 0 : st === 'full' || st === 'wait' ? 1 : n.crafting ? n.prog : 0;
       n.ring.setAttribute('stroke-dasharray', `${pr * C} ${C}`); n.ring.setAttribute('stroke', COL[st] || '#7bd389');
-      if (n.ef) { const e = n.wk; n.ef.setAttribute('width', 32 * e); n.ef.setAttribute('fill', e > 0.75 ? '#7bd389' : e > 0.4 ? '#ffb74d' : '#e85a5a'); n.eb.style.display = n.ef.style.display = ''; }
+      if (n.ef) { const e = n.wk; n.ef.setAttribute('width', 32 * Math.max(0, Math.min(1, e))); n.ef.setAttribute('fill', e > 0.75 ? '#7bd389' : e > 0.4 ? '#ffb74d' : '#e85a5a'); n.eb.style.display = n.ef.style.display = ''; }
     } else {
       n.labg.style.display = 'none'; n.ring.setAttribute('stroke-dasharray', `0 ${C}`);
       if (n.ef) n.eb.style.display = n.ef.style.display = 'none';
@@ -838,14 +853,14 @@ function render() {
   $('glab').textContent = S.pending ? 'OUVRIR' : Math.floor(fr * 100) + ' %';
   $('tier').textContent = TIERS[S.tier].e + ' ' + TIERS[S.tier].n;
   const su = $('santaUp'), maxed = S.santaLvl >= SANTA_MAXL;
-  su.classList.toggle('can', !maxed && S.wallet >= santaCost() && !S.pending);
+  su.classList.toggle('can', !maxed && S.wallet >= santaCost() && !S.pending && !save);
   $('santaLvl').textContent = maxed ? 'max' : 'niv. ' + S.santaLvl;
   $('santaCost').textContent = maxed ? `tour ${f1(lapTime())} s` : `⬆ ${fmt(santaCost())} 🎁`;
 }
 
 function frame(now) {
   if (!S) return;
-  const dt = Math.min(0.05, (now - S.last) / 1000) * S.timeScale;
+  const dt = Math.max(0, Math.min(0.05, (now - S.last) / 1000)) * S.timeScale; // la 1re image peut dater d'avant S.last
   S.last = now;
   if (S.running) {
     S.gt += dt; S.time -= dt; sim(dt);
@@ -886,7 +901,7 @@ export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
     score: 0, wallet: fx.cash, time: DURATION, gt: 0, chProg: 0, chIdx: 0, pending: 0,
     tier: fx.startTier, drag: null, moved: false, downP: null, tap: null, timeScale: 1, picking: false,
     hl: null, infoN: null, infoUntil: 0, infoTick: 0, fx, bon: bonusIds, hoCnt: 0, hoNeed: 15, hoToast: 0, hoUntil: -1, miles: new Set(), bumpT: -1,
-    upHint: 0, glHint: 0, santaHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, raf: 0,
+    upHint: 0, glHint: 0, santaHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, toastQ: [], toastOn: null, toastAt: 0, raf: 0,
     night, goal, win: false, bestWal: fx.cash, hotte: 0, santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0, tal: null, syn: new Set(), synFlash: null, talSig: '', stops: map.stops.map((st) => ({ ...st, occ: null })), stopPrev: null,
   };
   if (!bound) { bindInput(); bound = true; }
