@@ -324,7 +324,8 @@ function drawRar() {
   // plus la partie avance, plus les raretés hautes sortent souvent
   const p = Math.min(1, (S.drawn - 1) / 14), W = { c: 58 - 28 * p, r: 28 + 8 * p, e: 11 + 14 * p, l: 3 + 6 * p };
   const tot = W.c + W.r + W.e + W.l, recent = S.recent || new Set();
-  for (let i = 0; i < 3; i++) {
+  // 8 candidates dans l'ordre du rng de ce cadeau, puis pickGood garde les 3 premières utiles (voir drawCards)
+  for (let i = 0; i < 8; i++) {
     let x = R() * tot, ri = 0;
     for (; ri < RAR.length - 1; ri++) { x -= W[RAR[ri].id]; if (x <= 0) break; }
     for (let k = ri; k >= 0; k--) {
@@ -336,21 +337,57 @@ function drawRar() {
       seen.add(L[j].ti); out.push(L[j]); break;
     }
   }
-  S.recentQ = [...(S.recentQ || []), out.map((c) => c.ti)].slice(-2); S.recent = new Set(S.recentQ.flat());
+  const keep = pickGood(out);
+  S.recentQ = [...(S.recentQ || []), keep.map((c) => c.ti)].slice(-2); S.recent = new Set(S.recentQ.flat());
+  return keep;
+}
+// Tri d'un tirage : aucune carte qui fait perdre des 🎁 (un atelier de plus prend les ressources de la Réserve commune
+// aux autres), et au moins 2 cartes qui rapportent tout de suite. Les candidates arrivent dans l'ordre du rng du tirage :
+// on garde les 3 premières utiles dans cet ordre. Ce tri dépend de l'état du village (c'est voulu), mais il ne tire
+// aucun nombre aléatoire : le tirage suivant reste le même pour tout le monde.
+const LATER = ['rushlong', 'palier', 'cheap', 'cheapall', 'hueslow', 'wishlong', 'starx']; // « effet plus tard » (Stratégies)
+function pickGood(cand, out = []) {
+  const min = Math.max(1, estimate() * 0.01), ti = new Set(out.map((c) => c.ti));
+  const gain = (c) => { if (!('g' in c)) c.g = gainOf(() => applyCard(c), () => applyCard(c, true)); return c; };
+  cand = cand.filter((c) => !ti.has(c.ti)).map(gain); out.forEach(gain);
+  const bon = (c) => c.k === 'cash' || c.g > min, nb = () => out.filter(bon).length;
+  const ok = cand.filter((c) => bon(c) || (LATER.includes(c.k) && c.g > -0.5));
+  out.push(...ok.slice(0, Math.max(0, 3 - out.length)));
+  // moins de 2 cartes qui rapportent : les « effet plus tard » laissent la place aux bonnes suivantes, puis aux cartes sûres
+  let extra = ok.filter((c) => bon(c) && !out.includes(c));
+  if (nb() + extra.length < 2) extra = extra.concat(safeCards().filter((c) => bon(c) && !out.some((o) => o.ti === c.ti)));
+  while (nb() < 2 && extra.length) {
+    const x = extra.shift();
+    if (out.length < 3) { out.push(x); continue; }
+    let i = out.length - 1; while (bon(out[i])) i--;
+    out[i] = x;
+  }
+  // on complète avec les moins mauvaises à ≈ 0, jamais avec une carte qui fait perdre des 🎁
+  out.push(...cand.filter((c) => !out.includes(c) && c.g >= -0.5).sort((a, b) => b.g - a.g).slice(0, Math.max(0, 3 - out.length)));
   return out;
 }
+// cartes « sûres » : les 2 meilleures parmi « niveau gratuit » et « atelier offert » (comme le ★), puis un sac de cadeaux.
+// Valeurs modestes pour ne pas changer l'équilibre : atelier offert seulement s'il coûte moins de ~8 s de production, sac ≈ 4 s.
+function safeCards() {
+  const E = estimate();
+  const lv = Object.keys(S.b).map((t) => ({ ic: t, ti: `Niveau gratuit ${T[t].e}`, de: `${T[t].nm} gagne 1 niveau sans payer`, k: 'lvl', t, n: 1 }))
+    .concat(LINES.filter((l) => !S.b[l.id] && LINE_COST[l.id] <= E * 8 && lineOk(l.id)).map((l) => ({ ic: l.id, ti: `Atelier offert ${T[l.id].e}`, de: `${l.nm} : nouvel atelier sans payer`, k: 'line', line: l.id })));
+  lv.forEach((c) => { c.g = gainOf(() => applyCard(c), () => applyCard(c, true)); }); lv.sort((a, b) => b.g - a.g);
+  const L = [...lv.slice(0, 2), { ic: '🎁', ti: 'Sac de cadeaux', de: 'Quelques secondes de production d\'un coup', k: 'cash', amt: Math.round(Math.max(100, E * 4)), g: 0 }];
+  return STRAT ? L.map((c) => ({ ...c, rar: c.k === 'cash' ? 'c' : 'r' })) : L;
+}
 function drawCards() {
-  const L = pool(), out = [], m = L.find((c) => c.must);
-  if (m) out.push(m);
-  const rest = L.filter((c) => !c.must);
-  while (out.length < 3 && rest.length) {
+  // Tirage n°k : un seul rng par tirage, seedé par son numéro, donc identique pour tout le monde quel que soit le rythme.
+  // On y prend jusqu'à 8 candidates (dans l'ordre du rng), puis pickGood garde les 3 premières utiles.
+  const L = pool(), m = L.find((c) => c.must), rest = L.filter((c) => !c.must), cand = [];
+  const R = rng('atelier-v1/ch' + (S.drawn = (S.drawn || 0) + 1));
+  while (cand.length < 8 && rest.length) {
     const tw = rest.reduce((s, c) => s + c.w, 0);
-    const R = rng('atelier-v1/ch' + (S.drawn = (S.drawn || 0) + 1)); // tirage n°k identique quel que soit le rythme
     let r = R() * tw, i = 0;
     for (; i < rest.length - 1; i++) { r -= rest[i].w; if (r <= 0) break; }
-    out.push(rest[i]); rest.splice(i, 1);
+    cand.push(rest[i]); rest.splice(i, 1);
   }
-  return out;
+  return pickGood(cand, m ? [m] : []);
 }
 function applyCard(c, undo) {
   const s = undo ? -1 : 1;
@@ -430,6 +467,7 @@ function whyCard(c, g) {
   if (c.k === 'starx') return 'Quand tu attrapes une étoile filante ⭐, tous les jouets rapportent ×3 au lieu de ×2 pendant 8 s.';
   if (c.k === 'chain') return `Tous les bâtiments de la voie (${c.ts.map((t) => T[t].e).join(' ')}) gagnent 2 niveaux d'un coup, et rapprochent leurs écussons.`;
   if (c.k === 'alllvl') return 'Chacun de tes bâtiments gagne 1 niveau gratuitement.';
+  if (c.k === 'line') return `${T[c.line].e} ${LINES.find((l) => l.id === c.line).nm} s'installe tout de suite, sans dépenser tes 🎁.`;
   const F = flows(), t = c.t, n = t && S.b[t];
   const users = (gd) => Object.keys(S.b).filter((x) => T[x].in && T[x].in.includes(gd)).map((x) => T[x].e).join(' ');
   if (c.k === 'cash') return `Ajoute ${fmt(c.amt)} 🎁 à ton compteur tout de suite : tu te rapproches de l'objectif et tu peux acheter plus vite.`;
@@ -446,11 +484,14 @@ function whyCard(c, g) {
   if (c.k === 'val') return `Chaque ${T[t].e} livré rapportera plus de 🎁. ` + (F.out[t] < 0.3 ? `Mais ${T[t].e} fabrique très peu pour l'instant : effet faible.` : 'Plus tu as de ' + T[t].e + ', plus c\'est fort.');
   const act = c.k === 'mul' ? `${T[t].e} ${T[t].nm} travaillera plus vite` : c.k === 'cnt' ? `Un 2ᵉ ${T[t].e} ${T[t].nm} : sa production double` : `${T[t].e} ${T[t].nm} gagne un niveau`;
   const role = kind === 'gift' ? `(il fabrique des ${T[t].e}, ${T[t].val} 🎁 pièce)` : `(il fabrique ${NM[out]} ${GE[out]} pour ${users(out) || 'personne'})`;
+  const lack = kind !== 'src' && F.out[t] < F.cap[t] * 0.9 && T[t].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a));
   let why;
-  if (kind !== 'src' && F.out[t] < F.cap[t] * 0.9) { const m = T[t].in.reduce((a, x) => (F.share[x] < F.share[a] ? x : a)); why = `Mais il est à l'arrêt faute de ${NM[m]} ${GE[m]} : l'accélérer ne sert à rien tant que ${NM[m]} manque.`; }
+  // le texte suit le signe du gain : jamais « ça ne sert à rien » sur une carte qui rapporte
+  if (g > 0.5) why = lack ? `Il manque un peu de ${NM[lack]} ${GE[lack]}, mais ça rapporte quand même${c.k === 'lvl' && TALENTS[t] ? ` : son talent ${TALENTS[t].e} ${TALENTS[t].n} grandit aussi` : ''}.` : 'C\'est utile maintenant : c\'est lui qui freine.';
+  else if (g < -0.5) why = `Attention : il prendrait ${lack ? NM[lack] + ' ' + GE[lack] : 'des ressources de la Réserve commune'} aux autres ateliers, ton village ferait moins de 🎁.`;
+  else if (lack) why = `Mais il est à l'arrêt faute de ${NM[lack]} ${GE[lack]} : l'accélérer ne sert à rien tant que ${NM[lack]} manque.`;
   else if (kind !== 'gift' && F.used[t] < 0.9) why = `Mais ses ${NM[out]} ${GE[out]} sont déjà en trop : personne ne pourra en utiliser plus.`;
   else if (kind === 'gift' && n.full) why = 'Mais sa maison est pleine : c\'est le 🎅 qui ne passe pas assez souvent.';
-  else if (g > 0.5) why = 'C\'est utile maintenant : c\'est lui qui freine.';
   else {
     // pourquoi ça ne rapporte rien : on regarde les jouets qu'il nourrit
     const lap = lapTime(), feeds = (x, d = 0) => (T[x].kind === 'gift' ? [x] : d > 2 ? [] : Object.keys(S.b).filter((y) => T[y].in && T[y].in.includes(T[x].out)).flatMap((y) => feeds(y, d + 1)));
@@ -483,11 +524,11 @@ function unpeek() { $('pick').classList.remove('peek'); document.querySelectorAl
 function showCards(list) {
   const C = $('cards'); C.innerHTML = ''; lockPick();
   list.forEach((c, i) => {
-    const g = gainOf(() => applyCard(c), () => applyCard(c, true));
+    const g = 'g' in c ? c.g : gainOf(() => applyCard(c), () => applyCard(c, true)); // déjà calculé par pickGood
     const icon = T[c.ic] ? `<img src="assets/b/${c.ic}.svg" alt="" class="cimg">` : `<b>${c.ic}</b>`;
     const gain = c.k === 'cash' ? `<span class="gain up">+${fmt(c.amt)} 🎁 tout de suite</span>`
       : ['rushlong', 'palier', 'cheap', 'cheapall', 'hueslow', 'wishlong', 'starx'].includes(c.k) && Math.abs(g) < 0.5 ? '<span class="gain">effet plus tard</span>'
-      : `<span class="gain ${g > 0.5 ? 'up' : g < -0.5 ? 'dn' : ''}">${g > 0.5 ? '≈ +' + fmt(g) : g < -0.5 ? '≈ −' + fmt(-g) : '≈ ±0'} 🎁/s</span>`;
+      : `<span class="gain ${g > 0.5 ? 'up' : g < -0.5 ? 'dn' : ''}">${g > 0.5 ? '≈ +' + fmt(Math.max(1, g)) : g < -0.5 ? '≈ −' + fmt(Math.max(1, -g)) : '≈ ±0'} 🎁/s</span>`;
     const rr = c.rar && RAR.find((r) => r.id === c.rar);
     const d = document.createElement('div'); d.className = 'card' + (rr ? ' rar r-' + rr.id : '');
     if (rr) d.style.animationDelay = i * 0.12 + 's';
@@ -504,7 +545,7 @@ function choose(c) {
   applyCard(c); refreshTal(); S.dirty = true; S.gainT = 0;
   S.picks.push({ ti: c.ti, rar: c.rar || null, ic: c.ic, at: S.gt });
   if (c.rar) { toast(`${RAR.find((r) => r.id === c.rar).n} : ${c.ti} !`); return; }
-  const msg = { reindeer: `🦌 Un renne de plus : tour en ${f1(lapTime())} s`, hotte: '🎒 Hotte plus grande !', mrs: '🤶 La Mère Noël rejoint la tournée !', cnt: `${T[c.t || 'forest'].e} Production renforcée !`, line: '🧵 Nouvel atelier cousu !' };
+  const msg = { reindeer: `🦌 Un renne de plus : tour en ${f1(lapTime())} s`, hotte: '🎒 Hotte plus grande !', mrs: '🤶 La Mère Noël rejoint la tournée !', cnt: `${T[c.t || 'forest'].e} Production renforcée !`, line: '🧵 Nouvel atelier cousu !', lvl: `${T[c.t || 'forest'].e} Niveau gratuit !`, cash: `🎁 +${fmt(c.amt || 0)} 🎁 !` };
   toast(msg[c.k]);
 }
 
