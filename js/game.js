@@ -6,6 +6,9 @@ import { ding, chime, buy, unlock } from './sfx.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const MINX = MAP.minX + 14, MAXX = MAP.maxX - 14, MINY = MAP.minY + 8, MAXY = MAP.maxY - 6, MAPH = 418, TRAYY = 446;
+// téléphone tourné (même requête que css/style.css) : la Réserve passe à droite de la carte, en colonne (x = TRAYX, sous le bandeau des talents)
+const LANDQ = matchMedia('(orientation: landscape) and (max-height: 500px)');
+const TRAYX = 331;
 // ?d=30 dans l'URL raccourcit la partie (pratique pour tester).
 const DURATION = Number(new URLSearchParams(location.search).get('d')) || 90;
 // Nombre de cadeaux récoltés pour chaque palier du Chantier.
@@ -119,6 +122,7 @@ function refreshTal() {
 const pct = (v) => (v >= 0 ? '+' : '−') + Math.round(Math.abs(v) * 100) + ' %';
 const cost = (n) => Math.round(n.T.cost * Math.pow(n.T.grow || 2, n.lvl - 1) * S.fx.costMul * TM('cost'));
 const canUp = (n) => !n.inTray && n.T.cost && n.lvl < S.fx.maxL && S.wallet >= cost(n);
+const saving = () => S.wallet > S.goal * 0.8; // près de l'objectif de la partie : on ne pousse plus à dépenser (l'achat reste possible)
 const santaSpeed = () => Math.min(S.map.routeLen / MIN_LAP, SANTA_SPEED * S.fx.santa * Math.pow(1.25, S.santaLvl - 1) * S.reindeer * TM('santa'));
 const santaCost = () => Math.round(50 * Math.pow(1.9, S.santaLvl - 1) * S.fx.costMul * TM('cost'));
 const lapTime = () => S.map.routeLen / santaSpeed();
@@ -158,8 +162,9 @@ function tripDur(a, b) {
   return Math.max(0.12, d);
 }
 // Placement autorisé ?
+const ART = { forest: 'la', pasture: 'le', mountain: 'la' }; // article de chaque terrain
 function placeError(n, p) {
-  if (n.T.terrain && !S.map.patchAt(p, n.T.terrain)) return `${n.T.e} seulement sur ${TERRAINS[n.T.terrain].n === 'forêt' ? 'la' : 'le'} ${TERRAINS[n.T.terrain].n}`;
+  if (n.T.terrain && !S.map.patchAt(p, n.T.terrain)) return `${n.T.e} seulement sur ${ART[n.T.terrain] || 'le'} ${TERRAINS[n.T.terrain].n}`;
   if (S.map.distToRiver(p) < 20) return 'pas dans la rivière 🌊';
   return '';
 }
@@ -253,6 +258,16 @@ function add(t, x, y, tray) {
 }
 
 function pt(e) { const p = sv.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(sv.getScreenCTM().inverse()); }
+// lâché hors de la carte (dans la Réserve) = annulé
+const offMap = (n) => (S.land ? n.x > 300 : n.y >= MAPH - 12);
+// Réserve en bas (portrait) ou à droite (paysage) : la conversion doigt → SVG passe par getScreenCTM, elle suit toute seule
+function layoutTray() {
+  S.land = LANDQ.matches;
+  sv.setAttribute('viewBox', S.land ? '0 0 360 420' : '0 0 300 470');
+  const r = $('trayR'), t = $('trayTxt'), set = (e, a) => { for (const k in a) e.setAttribute(k, a[k]); };
+  if (S.land) { set(r, { x: 304, y: 4, width: 54, height: 412 }); set(t, { x: TRAYX, y: 210, transform: `rotate(90 ${TRAYX} 210)` }); }
+  else { set(r, { x: 2, y: 422, width: 296, height: 46 }); set(t, { x: 150, y: 449 }); t.removeAttribute('transform'); }
+}
 
 function bindInput() {
   sv.addEventListener('pointermove', (e) => {
@@ -263,19 +278,21 @@ function bindInput() {
     S.moved = true;
     const d = S.drag;
     // le doigt cache le bouton : on le dessine un peu au-dessus
-    d.x = Math.max(MINX, Math.min(MAXX, p.x)); d.y = Math.max(MINY - (d.inTray ? 0 : 0), Math.min(d.inTray ? 462 : MAXY, p.y - 18));
+    // un bouton de la Réserve peut y revenir (annuler) : en bas en portrait, à droite en paysage
+    d.x = Math.max(MINX, Math.min(S.land && d.inTray ? 352 : MAXX, p.x)); d.y = Math.max(MINY, Math.min(!S.land && d.inTray ? 462 : MAXY, p.y - 18));
   });
   const up = () => {
     if (!S || !S.drag) return;
     const n = S.drag; S.drag = null; S.preview = null;
     if (!S.moved) {
       if (n.inTray) return;
-      const now = performance.now();
-      if (S.tap && S.tap.n === n && now - S.tap.t < 350) { clearTimeout(S.tap.to); tryUp(n); S.tap = null; }
-      else { if (S.tap) clearTimeout(S.tap.to); S.tap = { n, t: now, to: setTimeout(() => { showInfo(n); if (S) S.tap = null; }, 330) }; }
+      // un toucher ouvre la fiche tout de suite ; un 2e toucher rapide sur la fiche ouverte = raccourci « Améliorer »
+      const now = performance.now(), dbl = S.tap && S.tap.n === n && now - S.tap.t < 350 && S.infoN === n;
+      S.tap = dbl ? null : { n, t: now };
+      if (dbl) upFromInfo(n); else showInfo(n);
       return;
     }
-    const onMap = n.y < MAPH - 12;
+    const onMap = !offMap(n);
     if (!onMap) {
       if (!S.dragFrom.inTray) { n.x = S.dragFrom.x; n.y = S.dragFrom.y; }
       return;
@@ -303,6 +320,9 @@ function bindInput() {
   sv.addEventListener('pointerup', up);
   sv.addEventListener('pointercancel', up);
   sv.addEventListener('pointerdown', () => hideInfo());
+  // bouton « Améliorer » de la fiche : la fiche ne se ferme pas pendant qu'on le touche
+  $('upBtn').addEventListener('pointerdown', () => { if (S && S.infoN) S.infoUntil = performance.now() + 8000; });
+  $('upBtn').addEventListener('click', () => { if (S && S.running && S.infoN) upFromInfo(S.infoN); });
   $('cbtn').addEventListener('click', openPick);
   $('santaUp').addEventListener('click', upSanta);
   $('quit').addEventListener('click', () => { if (S && S.running && confirm('Abandonner la partie ? (pas de 🍪)')) finish(true); });
@@ -321,13 +341,15 @@ function tryUp(n) {
   }
   else pop(n, 'il manque ' + fmt(c - S.wallet) + ' 🎁', '#ffcdd2');
 }
+// achat depuis la fiche : elle reste ouverte et affiche tout de suite le nouveau niveau et le nouveau prix
+function upFromInfo(n) { tryUp(n); S.infoUntil = performance.now() + 8000; renderInfo(); }
 function upSanta() {
   if (!S || !S.running) return;
-  if (S.santaLvl >= SANTA_MAXL) { toast('🦌 Les rennes sont déjà au maximum !'); return; }
+  if (S.santaLvl >= SANTA_MAXL) { toast('🦌 Les rennes sont déjà au maximum !', 1); return; }
   const c = santaCost();
-  if (S.wallet < c) { toast(`🦌 Il manque ${fmt(c - S.wallet)} 🎁 pour accélérer le traîneau`); return; }
+  if (S.wallet < c) { toast(`🦌 Il manque ${fmt(c - S.wallet)} 🎁 pour accélérer le traîneau`, 1); return; }
   S.wallet -= c; S.santaLvl++; S.ups++; buy();
-  toast(`🦌 Rennes niv. ${S.santaLvl} : le traîneau fait le tour en ${f1(lapTime())} s`);
+  toast(`🦌 Rennes niv. ${S.santaLvl} : le traîneau fait le tour en ${f1(lapTime())} s`, 1);
 }
 function confetti(n) {
   const host = $('scr-game'), cols = ['#e4b85e', '#c62828', '#2e7d32', '#fff8e7', '#f48fb1'];
@@ -338,21 +360,30 @@ function confetti(n) {
     host.appendChild(c); setTimeout(() => c.remove(), 1800);
   }
 }
-function toast(m) {
-  if (S && S.infoN) return;
-  const t = $('toast'); t.textContent = m; t.style.opacity = 1;
-  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; }, 3200);
+// messages en file : un à la fois, en attente tant qu'une fiche est ouverte (now = réponse à un geste : passe devant)
+function toast(m, now) {
+  if (!S) return;
+  const q = S.toastQ;
+  if (!now && (q.includes(m) || S.toastOn === m)) return; // pas de doublon
+  if (now) { if (q.includes(m)) q.splice(q.indexOf(m), 1); q.unshift(m); if (S.toastOn) { clearTimeout(S.toastT); S.toastOn = null; } }
+  else { q.push(m); if (q.length > 3) q.shift(); } // file courte : le plus ancien saute
+  nextToast();
+}
+function nextToast() {
+  if (!S || S.infoN || S.toastOn || !S.toastQ.length) return;
+  const t = $('toast'), m = S.toastQ.shift(); t.textContent = m; t.style.opacity = 1; S.toastOn = m; S.toastAt = performance.now();
+  clearTimeout(S.toastT); S.toastT = setTimeout(() => { t.style.opacity = 0; S.toastT = setTimeout(() => { if (S) { S.toastOn = null; nextToast(); } }, 450); }, 3200);
 }
 
 // ---------- diagnostic des goulots
-function upTxt(n) { return n.T.cost && n.lvl < S.fx.maxL ? `⬆ double-tape ${n.T.e} (${fmt(cost(n))} 🎁) ou ajoutes-en un` : `ajoute un autre ${n.T.e} (🔨 Chantier)`; }
+function upTxt(n) { return n.T.cost && n.lvl < S.fx.maxL ? `⬆ ${S.infoN === n ? 'bouton « Améliorer » ci-dessous' : `touche ${n.T.e} puis « Améliorer »`} (${fmt(cost(n))} 🎁), ou ajoutes-en un` : `ajoute un autre ${n.T.e} (🔨 Chantier)`; }
 function diag(n, L, depth = 0, path = []) {
   path.push(n);
   if (n.why.includes('heat')) return { path, root: n, why: `${n.T.e} est ralenti par la chaleur de la forge 🔥`, fix: `éloigne ${n.T.e} de la forge` };
   if (n.why.includes('noise')) return { path, root: n, why: `🐑 n'aime pas le bruit des 🚂 : la laine pousse moins vite`, fix: `éloigne la bergerie de l'atelier 🚂` };
   if (isGift(n)) {
     if (!n.stop) return { path, root: n, why: `${n.T.e} n'est pas dans une maison 🏠 : le 🎅 ne s'arrête pas chez lui`, fix: `glisse ${n.T.e} sur une maison du ruban`, kind: 'far' };
-    if (n.wait > 0.5) return { path, root: n, why: `📦 ${n.T.e} est plein : le 🎅 passe trop rarement (un tour en ${f1(lapTime())} s)`, fix: `🦌 accélère le traîneau (bouton en bas à gauche) ou améliore la récolte`, kind: 'wait' };
+    if (n.wait > 0.5) return { path, root: n, why: `📦 ${n.T.e} est plein : le 🎅 passe trop rarement (un tour en ${f1(lapTime())} s)`, fix: `🦌 accélère le traîneau (bouton Rennes) ou améliore la récolte`, kind: 'wait' };
   }
   if (n.jam > 0.5) return { path, root: n, why: `🐢 ${n.T.e} est trop loin de ses clients : les lutins ne suivent pas`, fix: `rapproche-les (évite de traverser la rivière hors des ponts 🌉) ou prends un transport plus rapide`, kind: 'jam' };
   if (n.sur > 0.5) {
@@ -375,8 +406,13 @@ function diag(n, L, depth = 0, path = []) {
   if (n.wk > 0.75) return { path, root: n, why: `⚡ ${n.T.e} tourne à fond`, fix: upTxt(n), kind: 'self' };
   return { path, root: null, why: 'tout va bien 👍', fix: '' };
 }
-function showInfo(n) { if (!S || !S.nodes.includes(n) || n.inTray) return; $('toast').style.opacity = 0; S.infoN = n; S.infoUntil = performance.now() + 6000; renderInfo(); }
-function hideInfo() { if (!S) return; S.infoN = null; S.hl = null; $('info').style.display = 'none'; }
+function showInfo(n) {
+  if (!S || !S.nodes.includes(n) || n.inTray) return;
+  // la fiche cache le message en cours : on le remet en tête de file s'il vient d'arriver
+  if (S.toastOn) { clearTimeout(S.toastT); if (performance.now() - S.toastAt < 1500) S.toastQ.unshift(S.toastOn); S.toastOn = null; }
+  $('toast').style.opacity = 0; S.infoN = n; S.infoUntil = performance.now() + (n.T.cost && n.lvl < S.fx.maxL ? 8000 : 6000); renderInfo();
+}
+function hideInfo() { if (!S) return; const was = S.infoN; S.infoN = null; S.hl = null; $('info').style.display = 'none'; if (was) setTimeout(nextToast, 250); }
 function renderInfo() {
   const n = S.infoN;
   if (!n || performance.now() > S.infoUntil || !S.nodes.includes(n)) { if (n) hideInfo(); return; }
@@ -405,7 +441,15 @@ function renderInfo() {
 Produit <b>${f1(n.wk * n.maxRate)}/s</b> sur <b>${f1(n.maxRate)}/s</b> max.${extra}${talH}${d.root ? `<div class="chain">${chain ? chain + '<br>' : ''}${d.why}</div><div class="fix">👉 ${d.fix}</div>` : `<div style="margin-top:4px;font-weight:700">${d.why}</div>`}`;
     S.hl = { set: new Set(d.path.length > 1 || d.root ? d.path : []), root: d.root };
   }
-  I.innerHTML = h; I.style.display = 'block';
+  $('infoB').innerHTML = h; I.style.display = 'flex';
+  // bouton « Améliorer » : gardé d'un rendu à l'autre (seul son texte change) pour ne pas perdre le toucher en cours
+  const U = $('upBtn'), can = n.T.cost && n.lvl < S.fx.maxL;
+  U.style.display = can ? 'block' : 'none';
+  if (can) {
+    const c = cost(n), ok = S.wallet >= c, uh = `⬆ Améliorer · ${fmt(c)} 🎁${ok ? '' : `<small>encore ${fmt(c - S.wallet)} 🎁</small>`}`;
+    if (U.dataset.h !== uh) { U.dataset.h = uh; U.innerHTML = uh; }
+    U.className = ok ? (saving() ? '' : 'call') : 'no'; // près de l'objectif : disponible, mais sans animation d'appel
+  }
 }
 
 // ---------- Chantier
@@ -487,11 +531,11 @@ function openPick() {
 }
 function choose(c) {
   S.pending--; S.picking = false; S.timeScale = 1; $('pick').style.display = 'none';
-  if (c.k === 'build') { c.add.forEach((t) => add(t, 0, 0, true)); toast(T[c.add[0]].terrain ? `📦 Dans ta réserve : ${T[c.add[0]].e} se pose seulement sur son terrain (il s'illumine)` : '📦 Dans ta réserve : glisse-les sur la carte quand tu es prêt'); }
-  if (c.k === 'trans') { S.tier++; toast(TIERS[S.tier].e + ' ' + TIERS[S.tier].n + ' pour tous les lutins !'); }
-  if (c.k === 'reindeer') { S.reindeer *= 1.2; toast(`🦌 Un renne de plus : un tour en ${f1(lapTime())} s`); }
-  if (c.k === 'hotte') { S.hotte += 3; toast('🎒 Hotte plus grande : +3 cadeaux par maison à chaque passage'); }
-  if (c.k === 'mrs') { S.santas.push({ s: S.santas[0].s + S.map.routeLen / 2, who: 'mrs', face: 1 }); toast('🤶 La Mère Noël rejoint la tournée !'); }
+  if (c.k === 'build') { c.add.forEach((t) => add(t, 0, 0, true)); toast(T[c.add[0]].terrain ? `📦 Dans ta réserve : ${T[c.add[0]].e} se pose seulement sur son terrain (il s'illumine)` : '📦 Dans ta réserve : glisse-les sur la carte quand tu es prêt', 1); }
+  if (c.k === 'trans') { S.tier++; toast(TIERS[S.tier].e + ' ' + TIERS[S.tier].n + ' pour tous les lutins !', 1); }
+  if (c.k === 'reindeer') { S.reindeer *= 1.2; toast(`🦌 Un renne de plus : un tour en ${f1(lapTime())} s`, 1); }
+  if (c.k === 'hotte') { S.hotte += 3; toast('🎒 Hotte plus grande : +3 cadeaux par maison à chaque passage', 1); }
+  if (c.k === 'mrs') { S.santas.push({ s: S.santas[0].s + S.map.routeLen / 2, who: 'mrs', face: 1 }); toast('🤶 La Mère Noël rejoint la tournée !', 1); }
 }
 
 // ---------- simulation
@@ -610,9 +654,9 @@ function sim(dt) {
   }
   for (const n of L) n.gs = ema(n.gs, flag.has(n) ? 1 : 0, dt);
   if (!S.glHint && S.gt > 14 && L.some((n) => n.gs > 0.6)) { S.glHint = 1; toast('🔻 Un GOULOT freine ta chaîne : touche-le une fois pour savoir quoi faire'); }
-  while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouveau bâtiment dispo : touche le Chantier en bas !'); }
-  if (!S.upHint && (S.santaLvl >= 3 || S.gt > 20) && L.some(canUp)) { S.upHint = 1; toast('⬆ Double-tape un bouton avec la flèche verte pour l’améliorer avec tes 🎁'); }
-  if (!S.santaHint && S.wallet >= santaCost() && S.gt > 1.5) { S.santaHint = 1; toast('🦌 Le 🎅 ne passe pas assez souvent : accélère les rennes (bouton vert en bas à gauche) !'); }
+  while (S.chProg >= chT(S.chIdx)) { S.chIdx++; S.pending++; toast('🔨 Nouveau bâtiment dispo : touche le Chantier 🔨 !'); }
+  if (!S.upHint && !saving() && (S.santaLvl >= 3 || S.gt > 20) && L.some(canUp)) { S.upHint = 1; toast('⬆ Touche un bouton avec la flèche verte, puis « Améliorer » dans sa fiche : il produira plus'); }
+  if (!S.santaHint && !saving() && S.wallet >= santaCost() && S.gt > 1.5) { S.santaHint = 1; toast('🦌 Le 🎅 ne passe pas assez souvent : accélère les rennes (bouton vert 🦌 Rennes) !'); }
   // étapes de l'objectif : fête à 50 % et 80 %
   for (const m of [0.5, 0.8]) if (!S.miles.has(m) && S.wallet >= S.goal * m) { S.miles.add(m); chime(); confetti(m === 0.8 ? 40 : 24); toast(m === 0.5 ? `🎉 La moitié ! Encore ${fmt(S.goal - S.wallet)} 🎁` : `🔥 Plus que ${fmt(S.goal - S.wallet)} 🎁 : c'est le moment d'économiser !`); }
 }
@@ -678,6 +722,7 @@ function talStrip() {
   return h;
 }
 function render() {
+  if (S.land !== LANDQ.matches) layoutTray(); // téléphone tourné en pleine partie
   const L = live(), focus = S.drag && S.moved ? S.drag : null, hl = S.hl;
   const byId = {}; L.forEach((n) => { byId[n.id] = n; });
   // terrains : on illumine ceux où le bouton tenu peut se poser
@@ -738,7 +783,7 @@ function render() {
   if (!dragGift) S.stopPrev = null;
   let bestSt = null;
   if (S.stopPrev) for (const [st, v] of S.stopPrev) if (!bestSt || v > S.stopPrev.get(bestSt)) bestSt = st;
-  const snap = dragGift && dragGift.y < MAPH - 12 ? stopNear(dragGift, dragGift) : null;
+  const snap = dragGift && !offMap(dragGift) ? stopNear(dragGift, dragGift) : null;
   for (const st of S.stops) {
     const ox = st.x - 150, oy = st.y - 228, ol = Math.hypot(ox, oy) || 1, ux = ox / ol, uy = oy / ol;
     if (st.wish) {
@@ -755,7 +800,7 @@ function render() {
   }
   // aperçu du gain pendant le glisser (bâtiments hors ateliers)
   if (focus && S.time > 0 && !dragGift) {
-    const onMap = focus.y < MAPH - 12;
+    const onMap = !offMap(focus);
     let txt, col;
     const err = onMap ? placeError(focus, focus) : '';
     if (!onMap) { txt = 'lâche ici pour annuler'; col = '#8d6e63'; }
@@ -776,9 +821,9 @@ function render() {
   }
   Fx.innerHTML = h;
   let slot = 0;
-  const C = 2 * Math.PI * 26;
+  const C = 2 * Math.PI * 26, save = saving();
   for (const n of S.nodes) {
-    if (n.inTray && n !== S.drag) { n.x = 28 + slot * 48; n.y = TRAYY; slot++; }
+    if (n.inTray && n !== S.drag) { if (S.land) { n.x = TRAYX; n.y = 72 + slot * 48; } else { n.x = 28 + slot * 48; n.y = TRAYY; } slot++; }
     const map = !n.inTray;
     n.g.setAttribute('transform', `translate(${n.x},${n.y})${n === S.drag && S.moved ? ' scale(1.12)' : ''}`);
     const showZone = map || n === S.drag;
@@ -798,8 +843,7 @@ function render() {
     n.halo.setAttribute('stroke', inHl ? '#ff5252' : '#ffe082');
     n.glr.style.display = map && (n.gs > 0.6 || (hl && hl.root === n)) ? '' : 'none';
     n.lv.style.display = n.lvl > 1 ? '' : 'none'; n.lvt.textContent = n.lvl;
-    const cu = canUp(n);
-    n.up.style.display = cu ? '' : 'none';
+    n.up.style.display = canUp(n) && !save ? '' : 'none';
     n.upc.style.display = 'none'; // le prix est dans la fiche (toucher le bâtiment)
     // pile de cadeaux qui attendent le Père Noël
     if (isGift(n)) {
@@ -813,7 +857,7 @@ function render() {
       if (showLab) { n.lab.textContent = lab; n.lab.setAttribute('fill', LCOL[st] || '#7a2433'); n.labr.setAttribute('stroke', LCOL[st] || '#a93249'); n.labr.setAttribute('width', lab.length * 5.8 + 14); n.labr.setAttribute('x', -(lab.length * 5.8 + 14) / 2); }
       const pr = isDeco(n) ? 0 : st === 'full' || st === 'wait' ? 1 : n.crafting ? n.prog : 0;
       n.ring.setAttribute('stroke-dasharray', `${pr * C} ${C}`); n.ring.setAttribute('stroke', COL[st] || '#7bd389');
-      if (n.ef) { const e = n.wk; n.ef.setAttribute('width', 32 * e); n.ef.setAttribute('fill', e > 0.75 ? '#7bd389' : e > 0.4 ? '#ffb74d' : '#e85a5a'); n.eb.style.display = n.ef.style.display = ''; }
+      if (n.ef) { const e = n.wk; n.ef.setAttribute('width', 32 * Math.max(0, Math.min(1, e))); n.ef.setAttribute('fill', e > 0.75 ? '#7bd389' : e > 0.4 ? '#ffb74d' : '#e85a5a'); n.eb.style.display = n.ef.style.display = ''; }
     } else {
       n.labg.style.display = 'none'; n.ring.setAttribute('stroke-dasharray', `0 ${C}`);
       if (n.ef) n.eb.style.display = n.ef.style.display = 'none';
@@ -838,14 +882,14 @@ function render() {
   $('glab').textContent = S.pending ? 'OUVRIR' : Math.floor(fr * 100) + ' %';
   $('tier').textContent = TIERS[S.tier].e + ' ' + TIERS[S.tier].n;
   const su = $('santaUp'), maxed = S.santaLvl >= SANTA_MAXL;
-  su.classList.toggle('can', !maxed && S.wallet >= santaCost() && !S.pending);
+  su.classList.toggle('can', !maxed && S.wallet >= santaCost() && !S.pending && !save);
   $('santaLvl').textContent = maxed ? 'max' : 'niv. ' + S.santaLvl;
   $('santaCost').textContent = maxed ? `tour ${f1(lapTime())} s` : `⬆ ${fmt(santaCost())} 🎁`;
 }
 
 function frame(now) {
   if (!S) return;
-  const dt = Math.min(0.05, (now - S.last) / 1000) * S.timeScale;
+  const dt = Math.max(0, Math.min(0.05, (now - S.last) / 1000)) * S.timeScale; // la 1re image peut dater d'avant S.last
   S.last = now;
   if (S.running) {
     S.gt += dt; S.time -= dt; sim(dt);
@@ -886,11 +930,11 @@ export async function startRun(bonusIds, onEnd, night = 0, goal = 3000) {
     score: 0, wallet: fx.cash, time: DURATION, gt: 0, chProg: 0, chIdx: 0, pending: 0,
     tier: fx.startTier, drag: null, moved: false, downP: null, tap: null, timeScale: 1, picking: false,
     hl: null, infoN: null, infoUntil: 0, infoTick: 0, fx, bon: bonusIds, hoCnt: 0, hoNeed: 15, hoToast: 0, hoUntil: -1, miles: new Set(), bumpT: -1,
-    upHint: 0, glHint: 0, santaHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, raf: 0,
+    upHint: 0, glHint: 0, santaHint: 0, running: true, onEnd, uid: 0, last: performance.now(), toastT: 0, toastQ: [], toastOn: null, toastAt: 0, raf: 0,
     night, goal, win: false, bestWal: fx.cash, hotte: 0, santaLvl: 1, reindeer: 1, santas: [], lastWant: undefined, preview: null, base: 0, tal: null, syn: new Set(), synFlash: null, talSig: '', stops: map.stops.map((st) => ({ ...st, occ: null })), stopPrev: null,
   };
   if (!bound) { bindInput(); bound = true; }
-  drawMap();
+  drawMap(); layoutTray();
   // départ : 2 ateliers (🪀 et 🧸) déjà là, dans des maisons pas idéales : au joueur d'optimiser
   const central = (kind) => map.patches.filter((p) => p.kind === kind).sort((a, b) => Math.hypot(a.x - 150, a.y - 228) - Math.hypot(b.x - 150, b.y - 228))[0];
   const putOn = (t, from) => {

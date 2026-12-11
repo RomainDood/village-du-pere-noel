@@ -13,7 +13,7 @@
 <link rel="stylesheet" href="css/theme.css">
 </head>
 <body>
-<div id="app">
+<div id="app" class="carte">
 
   <section id="scr-prep" class="screen">
     <div class="hd"><h1>🎅 Village du Père Noël</h1><span><span class="pill" id="cookies">🍪 0</span><span class="pill snd" id="snd">🔊</span></span></div>
@@ -42,7 +42,7 @@
     <svg id="sv" viewBox="0 0 300 470" preserveAspectRatio="xMidYMid meet">
       <defs id="adefs"></defs>
       <g id="bg"></g>
-      <rect x="2" y="422" width="296" height="46" rx="12" fill="#3e2723" fill-opacity=".55" stroke="#fff8e7" stroke-opacity=".5" stroke-dasharray="4 3"/>
+      <rect id="trayR" x="2" y="422" width="296" height="46" rx="12" fill="#3e2723" fill-opacity=".55" stroke="#fff8e7" stroke-opacity=".5" stroke-dasharray="4 3"/>
       <text x="150" y="449" text-anchor="middle" font-size="10" fill="#fff8e7" fill-opacity=".85" id="trayTxt">📦 Réserve : les nouveaux bâtiments arrivent ici</text>
       <g id="zones"></g><g id="links"></g><g id="items"></g><g id="nodes"></g><g id="sleighs"></g><g id="fx"></g>
     </svg>
@@ -51,7 +51,7 @@
       <div id="cbtn"><svg viewBox="0 0 92 92"><circle cx="46" cy="46" r="42" fill="none" stroke="#fff2d6" stroke-opacity=".3" stroke-width="7" stroke-dasharray="3 4"/><circle id="gring" cx="46" cy="46" r="42" fill="none" stroke="#ff9800" stroke-width="7" stroke-linecap="round" transform="rotate(-90 46 46)" stroke-dasharray="0 264"/></svg><div id="gcore">🔨<small id="glab">0 %</small></div><div id="gcount">0</div></div>
       <div class="side"><div class="lbl">Tes bonus</div><div id="actBon" class="actBon"></div></div>
     </div>
-    <div id="info"></div>
+    <div id="info"><div id="infoB"></div><button id="upBtn" type="button"></button></div>
     <div id="toast"></div>
     <div class="ov" id="pick"><div class="ptitle">🔨 Chantier : choisis un bâtiment</div><div id="cards"></div><div class="psub">⏳ Le temps est ralenti</div></div>
   </section>
