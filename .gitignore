@@ -1,0 +1,5 @@
+api/config.php
+api/data/*.sqlite*
+api/data/salt.txt
+deploy.env
+.DS_Store
