@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/atelier.css">
+<link rel="stylesheet" href="css/scores.css">
 </head>
 <body data-mode="atelier" data-variant="strat">
 <div id="app">
@@ -23,6 +24,11 @@
       <div class="h-goal">Fabrique <b id="hGoal"></b> 🎁<br>le plus vite possible !</div>
       <div class="h-rec" id="hRec"></div>
       <div class="h-last" id="hLast"></div>
+    </div>
+    <div class="pseudo-box">
+      <label for="pseudo">🎅 Ton pseudo</label>
+      <input id="pseudo" type="text" maxlength="16" minlength="2" autocomplete="nickname" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="Ex. : Lutin42">
+      <small id="pseudoHint">2 à 16 caractères : lettres, chiffres, espace, - ou _</small>
     </div>
     <div class="h-rules">
       <div>🏅 Un bâtiment gagne un <b>écusson</b> à un niveau précis, puis il devient <b>plus fort à chaque niveau</b> : pas de maximum, seul le prix grimpe. Pousse les voies qui te plaisent !</div>
@@ -36,7 +42,8 @@
       <div>👆 Tape sur une <b>réserve</b> (🪵 🧣 ⚙️…) pour faire accélérer ceux qui la fabriquent, et sur <b>Hue !</b> pour les rennes.</div>
       <div>🏆 Les 2 écussons d'une même voie : <b>voie complète</b>, tous les jouets <span class="tis"><img class="ti" src="assets/b/woodtoy.svg" alt=""><img class="ti" src="assets/b/plush.svg" alt=""><img class="ti" src="assets/b/train.svg" alt=""><img class="ti" src="assets/b/robot.svg" alt=""></span> +30 %.</div>
     </div>
-    <div class="go" id="play">▶️ C'est parti !</div>
+    <div class="go dis" id="play" role="button" aria-disabled="true">▶️ C'est parti !</div>
+    <a class="other" href="#" id="openTop">🏆 Voir le classement</a>
     <a class="other" href="atelier.html">🧵 Atelier classique (sans écussons)</a>
     <div class="reset" id="reset">Effacer mon record</div>
   </section>
@@ -78,6 +85,12 @@
     <div class="ov" id="pick"><div class="ptitle" id="pickTitle">🎁 Tu as gagné un cadeau !</div><div class="giftbox" id="giftBox"><img src="assets/g/cadeau.svg" alt=""><span>Touche pour l'ouvrir !</span></div><div id="cards"></div><div class="peekbar" id="peekBar"></div><div class="psub" id="pickSub">⏸ Le temps est arrêté</div></div>
   </section>
 
+  <section id="scr-top" class="screen top">
+    <div class="hd"><h1>🏆 Classement</h1></div>
+    <div class="blk top-blk"><div class="blk-h"><span>⏱ Meilleurs temps (25 M 🎁)</span></div><div id="topList" class="lb"></div></div>
+    <div class="go ghost" id="topBack">⬅ Retour</div>
+  </section>
+
   <section id="scr-end" class="screen end">
     <div class="e-scroll">
       <div class="e-hero">
@@ -88,6 +101,7 @@
       </div>
       <div class="stats" id="endStats"></div>
       <div id="endDetail"></div>
+      <div class="blk"><div class="blk-h"><span>🌍 Classement</span><small id="endRank"></small></div><div id="endBoard" class="lb"></div></div>
       <div class="blk"><div class="blk-h"><span>🏆 Tes meilleurs temps</span></div><div id="endTop"></div></div>
     </div>
     <div class="e-actions">

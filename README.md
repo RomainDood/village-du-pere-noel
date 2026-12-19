@@ -44,3 +44,12 @@ python3 -m http.server 8000
 - `assets/` : boutons, objets et tissus en SVG (aperçu : `assets/preview.html`)
 - `css/theme.css` : habillage « couture »
 - `js/main.js` : écrans de préparation, boutique et fin de partie
+
+## Scores & déploiement O2Switch
+
+Seul le mode **Stratégies** envoie ses scores (pseudo + temps pour atteindre 25 M 🎁) à `api/scores.php` (PHP 8 + SQLite/PDO, même origine que le jeu). Si le réseau échoue, le score reste en file d'attente dans le navigateur et repart plus tard.
+
+- `GET api/scores.php?limit=20[&pseudo=xxx]` → classement (meilleur temps par pseudo, casse ignorée) et rang du pseudo.
+- `POST api/scores.php` (JSON `pseudo`, `time_ms`, `goal`, `badges`, `stats`, `version`, `client_id`) → 201 `{ok, id, rank, best_ms, is_best}` ; 400/413/415/429 en cas d'erreur.
+- Config : copier `api/config.example.php` en `api/config.php` sur le serveur (sel d'IP, chemin de la base — idéalement hors du dossier web). La table se crée au premier appel. `api/data/` et `config.php` sont protégés par `.htaccess`.
+- Déploiement : copier `deploy.env.example` en `deploy.env` (`DEPLOY_HOST` = alias SSH, `DEPLOY_DIR` = dossier du sous-domaine), puis `./deploy.sh --dry-run`, puis `./deploy.sh`. La base et `config.php` ne sont jamais écrasés ni supprimés.

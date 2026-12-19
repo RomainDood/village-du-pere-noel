@@ -1,6 +1,7 @@
 // Atelier : un seul objectif, le score est le temps pour l'atteindre. Accueil → partie → fin.
 import { startRun, GOAL, clock, STRAT } from './atelier.js';
 import { soundOn, setSound, unlock } from './sfx.js';
+import { validPseudo, cleanPseudo, getPseudo, setPseudo, submitScore, flushQueue, fetchBoard, renderBoard, rankLine } from './scores.js';
 
 const KEY = STRAT ? 'village-pere-noel/strategie-chrono/v1' : 'village-pere-noel/atelier-chrono/v1';
 const $ = (id) => document.getElementById(id);
@@ -17,8 +18,27 @@ function home() {
   $('hRec').innerHTML = best() ? `🏆 Ton record : <b>${clock(best())}</b>` : '🏆 Pas encore de record : prends ton temps pour la première partie !';
   $('hLast').textContent = meta.last ? `Dernière partie : ${meta.last.win ? clock(meta.last.time) : 'abandonnée'} · ${meta.runs} partie${meta.runs > 1 ? 's' : ''}` : '';
   show('scr-home');
+  if (STRAT) { checkPseudo(); flushQueue(); }
 }
-function play() { unlock(); show('scr-game'); startRun(onEnd, best()); }
+// --- Stratégies : pseudo, classement ---
+let runPseudo = '';
+function checkPseudo(touched) {
+  const inp = $('pseudo'), v = cleanPseudo(inp.value), ok = validPseudo(v);
+  $('play').classList.toggle('dis', !ok); $('play').setAttribute('aria-disabled', ok ? 'false' : 'true');
+  const bad = touched && v !== '' && !ok;
+  inp.classList.toggle('bad', bad); inp.setAttribute('aria-invalid', bad ? 'true' : 'false');
+  $('pseudoHint').classList.toggle('err', bad);
+  $('pseudoHint').textContent = bad ? (v.length < 2 ? 'Au moins 2 caractères.' : v.length > 16 ? '16 caractères maximum.' : 'Lettres, chiffres, espace, - et _ seulement.') : '2 à 16 caractères : lettres, chiffres, espace, - ou _';
+  return ok;
+}
+async function openTop() {
+  show('scr-top'); const el = $('topList'); el.replaceChildren(); el.textContent = '⏳ Chargement…';
+  const p = getPseudo(); renderBoard(el, await fetchBoard(p, 20), p);
+}
+function play() {
+  if (STRAT) { if (!checkPseudo(true)) { $('pseudo').focus(); return; } runPseudo = cleanPseudo($('pseudo').value); setPseudo(runPseudo); $('pseudo').blur(); }
+  unlock(); show('scr-game'); startRun(onEnd, best());
+}
 function onEnd(res) {
   if (res.aborted || !res.win) { meta.last = { win: false }; meta.runs++; save(); home(); return; }
   const prev = best(), record = !prev || res.time < prev;
@@ -51,6 +71,7 @@ function onEnd(res) {
     }
     $('endDetail').innerHTML = h;
   }
+  if (STRAT) endBoard(res);
   const me = meta.times.indexOf(res.time);
   $('endTop').innerHTML = meta.times.map((t, i) => `<div class="cr ${i === me ? 'me' : ''}"><span>${['🥇', '🥈', '🥉', '4.', '5.'][i]} ${i === me ? 'cette partie' : ''}</span><b>${STRAT && meta.combo && meta.combo[t] ? meta.combo[t] + ' ' : ''}${clock(t)}</b></div>`).join('');
   $('scr-end').querySelector('.e-scroll').scrollTop = 0;
@@ -60,6 +81,21 @@ function onEnd(res) {
   act.classList.add('wait'); let n = 2; again.dataset.lbl = again.dataset.lbl || again.textContent;
   again.textContent = '⏳ ' + n + '…';
   clearInterval(onEnd.iv); onEnd.iv = setInterval(() => { n--; if (n > 0) again.textContent = '⏳ ' + n + '…'; else { clearInterval(onEnd.iv); act.classList.remove('wait'); again.textContent = again.dataset.lbl; } }, 1000);
+}
+// envoi du score (file d'attente locale si le réseau échoue) puis affichage du classement
+async function endBoard(res) {
+  const board = $('endBoard'), rk = $('endRank'); board.replaceChildren(); board.textContent = '⏳ Chargement…'; rk.textContent = '';
+  const timeMs = Math.round(res.time * 1000);
+  const sent = await submitScore({ pseudo: runPseudo, timeMs, goal: res.goal, badges: (res.badges || []).map((b) => `${b.e} ${b.n}`.slice(0, 40)).slice(0, 20), stats: { gifts: res.gifts, peak: res.peak, buildings: res.buildings, ups: res.ups } });
+  const data = await fetchBoard(runPseudo, 20);
+  renderBoard(board, data, runPseudo); rk.textContent = rankLine(data) || (sent ? '' : '📤 Score en attente d\'envoi');
+}
+if (STRAT) {
+  const inp = $('pseudo'); inp.value = getPseudo();
+  inp.addEventListener('input', () => checkPseudo(true));
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); play(); } });
+  $('openTop').onclick = (e) => { e.preventDefault(); openTop(); };
+  $('topBack').onclick = home;
 }
 $('play').onclick = play;
 $('endAgain').onclick = () => { if (!document.querySelector('#scr-end .e-actions.wait')) play(); };
